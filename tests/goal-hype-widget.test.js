@@ -186,6 +186,18 @@ describe("GoalHypeWidget", () => {
     widget.unmount();
   });
 
+  test("в теме Elite шкала сегментная, как у основного goalbar", () => {
+    const context = makeContext(GOAL, null);
+    context.activeThemeId = "elite";
+    const widget = new GoalHypeWidget(item(), context);
+    widget.mount(makeEl("div"));
+
+    expect(widget.host.innerHTML).toContain("widget-goal__segments");
+    expect(widget.host.innerHTML.match(/widget-goal__seg"/g)).toHaveLength(10);
+    expect(widget.host.innerHTML).not.toContain("md-linear-progress");
+    widget.unmount();
+  });
+
   test("наклон разворачивается по направлению", () => {
     const widget = new GoalHypeWidget(
       item({ perspective: 100, perspectiveDirection: "right" }),

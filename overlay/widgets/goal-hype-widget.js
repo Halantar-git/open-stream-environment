@@ -166,7 +166,21 @@
     }
 
     _barHtml(pct) {
-      return `<div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>`;
+      // Та же шкала, что у основного goalbar: в теме Elite (2D) — сегментный
+      // отсчёт Cobra, во всех остальных — обычная линейная полоса.
+      if (this.context.activeThemeId !== "elite") {
+        return `<div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>`;
+      }
+
+      const SEGMENTS = 10;
+      let cells = "";
+      for (let i = 0; i < SEGMENTS; i += 1) {
+        const segStart = (i * 100) / SEGMENTS;
+        const segSize = 100 / SEGMENTS;
+        const fill = Math.max(0, Math.min(1, (pct - segStart) / segSize));
+        cells += `<div class="widget-goal__seg"><div class="widget-goal__seg-fill" style="width:${Math.round(fill * 100)}%"></div></div>`;
+      }
+      return `<div class="widget-goal__segments">${cells}</div>`;
     }
 
     // Первый вклад по сумме: Twitch уже сортирует список, но берём по значению,
