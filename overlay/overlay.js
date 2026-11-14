@@ -407,6 +407,7 @@
   manager.register("alerts", OW.AlertsWidget);
   manager.register("layer-alert", OW.LayerAlertWidget);
   manager.register("goal", OW.GoalWidget);
+  manager.register("goal-hype", OW.GoalHypeWidget);
   manager.register("hype-train", OW.HypeTrainWidget);
   manager.register("chat", OW.ChatWidget);
   manager.register("recent", OW.RecentWidget);

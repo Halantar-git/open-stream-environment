@@ -204,6 +204,7 @@
     const classes = {
       alerts: OW.AlertsWidget,
       goal: OW.GoalWidget,
+      "goal-hype": OW.GoalHypeWidget,
       "hype-train": OW.HypeTrainWidget,
       chat: OW.ChatWidget,
       recent: OW.RecentWidget,

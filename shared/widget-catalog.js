@@ -208,6 +208,23 @@
       minH: 4,
       defaultConfig: { showPercentage: false },
     },
+    "goal-hype": {
+      type: "goal-hype",
+      label: "Цель + Hype Train",
+      description: "Цель доната, которая на время Hype Train показывает уровень и шкалу поезда",
+      icon: "widgetGoalHype",
+      services: ["donationAlerts", "youtube", "twitchEvents"],
+      defaultGeometry: { x: 3, y: 80, w: 32, h: 8 },
+      minW: 16,
+      minH: 5,
+      defaultConfig: {
+        showPercentage: false,
+        showTimer: true,
+        showTop: true,
+        perspective: 0,
+        perspectiveDirection: "left",
+      },
+    },
     "hype-train": {
       type: "hype-train",
       label: "Hype Train",

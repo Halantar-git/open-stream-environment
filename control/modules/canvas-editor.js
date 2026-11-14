@@ -486,6 +486,26 @@ export function initCanvasEditor({
         const transform = perspectiveStyle(config);
         return transform ? `<div style="width:100%;height:100%;transform:${transform};transform-style:preserve-3d;">${preview}</div>` : preview;
       }
+      case "goal-hype": {
+        // На канвасе показывается цель — это режим по умолчанию; поезд
+        // включается настоящим событием и проверяется кнопкой в отладке.
+        const pct = state.goal.target
+          ? Math.min(100, Math.round((state.goal.current / state.goal.target) * 100))
+          : 0;
+        const noBg = config.showBackground === false ? " widget-goal--no-bg" : "";
+        const preview = `<div class="widget-goal${noBg}">
+          <div class="widget-goal__row">
+            <span class="widget-goal__title">${escapeHtml(state.goal.title || t("preview.goalTitle"))}</span>
+            <span class="widget-goal__amounts"><b>${formatMoney(state.goal.current)}</b> / ${formatMoney(state.goal.target)} ${escapeHtml(currencySymbol(state.goal.currency))}</span>
+          </div>
+          <div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>
+          ${config.showPercentage ? `<div class="widget-goal__percent">${pct}%</div>` : ""}
+        </div>`;
+        const transform = perspectiveStyle(config);
+        return transform
+          ? `<div style="width:100%;height:100%;transform:${transform};transform-style:preserve-3d;">${preview}</div>`
+          : preview;
+      }
       case "hype-train": {
         // Превью повторяет виджет: пример уровня, шкалы и таймера, чтобы
         // карточку на канвасе было видно до начала настоящего поезда.

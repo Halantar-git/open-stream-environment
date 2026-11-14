@@ -40,6 +40,7 @@
     widgetAlerts: `<svg viewBox="0 0 24 24" ${stroke}><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/><circle cx="12" cy="12" r="3.4"/></svg>`,
     widgetGoal: `<svg viewBox="0 0 24 24" ${stroke}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>`,
     widgetHypeTrain: `<svg viewBox="0 0 24 24" ${stroke}><path d="M3 6h9a2 2 0 0 1 2 2v7H3z"/><path d="M3 11h11M3 15h11"/><circle cx="6" cy="18.5" r="1.4"/><circle cx="11" cy="18.5" r="1.4"/><path d="M17 10l3 3-3 3M20 13h-2" stroke-width="1.6"/></svg>`,
+    widgetGoalHype: `<svg viewBox="0 0 24 24" ${stroke}><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M6 15h6" stroke-width="2.2"/><path d="M15 9l3 3-3 3M18 12h-4" stroke-width="1.6"/></svg>`,
     widgetChat: `<svg viewBox="0 0 24 24" ${stroke}><path d="M4 5h16v11H8l-4 4V5z"/></svg>`,
     widgetRecent: `<svg viewBox="0 0 24 24" ${stroke}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>`,
     widgetTicker: `<svg viewBox="0 0 24 24" ${stroke}><path d="M4 7h12M4 12h16M4 17h9"/><path d="M19 5l2 2-2 2"/></svg>`,

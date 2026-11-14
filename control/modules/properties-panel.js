@@ -408,7 +408,7 @@ export function initPropertiesPanel({
     propertiesTitle.textContent = config.name || (def.plugin && def.label) || t("widgets." + (def.type || type));
 
     let extraHtml = "";
-    if (inst.type === "goal" || inst.type === "grimhex-goal" || inst.type === "nuclear-goal" || inst.type === "cobra-goal" || inst.type === "wardogs-goal" || inst.type === "md3-goal" || inst.type === "pixel-goal" || inst.type === "teso-goal" || inst.type === "retrowave-goal" || inst.type === "sf-goal" || inst.type === "terminal-goal") {
+    if (inst.type === "goal" || inst.type === "goal-hype" || inst.type === "grimhex-goal" || inst.type === "nuclear-goal" || inst.type === "cobra-goal" || inst.type === "wardogs-goal" || inst.type === "md3-goal" || inst.type === "pixel-goal" || inst.type === "teso-goal" || inst.type === "retrowave-goal" || inst.type === "sf-goal" || inst.type === "terminal-goal") {
       extraHtml = `
         <div class="md-field"><label>${t("properties.goalTitle")}</label><input type="text" id="pGoalTitle" value="${escapeAttr(state.goal.title || "")}"></div>
         <div class="properties__row">
@@ -420,6 +420,10 @@ export function initPropertiesPanel({
         <div class="properties__hint">${t("properties.goalSyncHint")}</div>
         <div class="properties__toggle-row"><label>${t("properties.showPercent")}</label>${switchHtml("pShowPercent", !!config.showPercentage)}</div>
         <div class="properties__toggle-row"><label>${t("properties.showBackground")}</label>${switchHtml("pShowBackground", config.showBackground !== false)}</div>
+        ${inst.type === "goal-hype"
+          ? `<div class="properties__toggle-row"><label>${t("properties.hypeTimer")}</label>${switchHtml("pHypeTimer", config.showTimer !== false)}</div>
+        <div class="properties__toggle-row"><label>${t("properties.hypeTop")}</label>${switchHtml("pHypeTop", config.showTop !== false)}</div>`
+          : ""}
         ${inst.type === "terminal-goal" ? terminalLookHtml(config) : ""}
         ${inst.type === "goal" ? "" : `<div class="md-field"><label>${t("properties.perspective")}: <span id="pPerspectiveValue">${config.perspective || 0}</span></label><input type="range" id="pPerspective" min="0" max="100" step="1" value="${config.perspective || 0}"></div>
         <div class="md-field"><label>${t("properties.perspectiveDirection")}</label>
@@ -1048,7 +1052,7 @@ export function initPropertiesPanel({
       });
     }
 
-    if (inst.type === "goal" || inst.type === "grimhex-goal" || inst.type === "nuclear-goal" || inst.type === "cobra-goal" || inst.type === "wardogs-goal" || inst.type === "md3-goal" || inst.type === "pixel-goal" || inst.type === "teso-goal" || inst.type === "retrowave-goal" || inst.type === "sf-goal" || inst.type === "terminal-goal") {
+    if (inst.type === "goal" || inst.type === "goal-hype" || inst.type === "grimhex-goal" || inst.type === "nuclear-goal" || inst.type === "cobra-goal" || inst.type === "wardogs-goal" || inst.type === "md3-goal" || inst.type === "pixel-goal" || inst.type === "teso-goal" || inst.type === "retrowave-goal" || inst.type === "sf-goal" || inst.type === "terminal-goal") {
       propertiesEl.querySelector("#pGoalTitle").addEventListener("change", (e) => send(EVENT_TYPES.CMD_SET_GOAL, { title: e.target.value }));
       // Пустое поле и мусор не отправляем: Number("") — это 0, а нулевую цель
       // бэкенд поднимает до 1 ₽, после чего любой донат закрывает шкалу целиком.
@@ -1071,6 +1075,11 @@ export function initPropertiesPanel({
       wireSwitch(propertiesEl.querySelector("#pGoalSync"), (on) => send(EVENT_TYPES.CMD_SET_GOAL, { syncFromServices: on }));
       wireSwitch(propertiesEl.querySelector("#pShowPercent"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { showPercentage: on } } }));
       wireSwitch(propertiesEl.querySelector("#pShowBackground"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { showBackground: on } } }));
+      // У комбо поверх цели есть ещё поезд — его строки выключаются отдельно.
+      if (inst.type === "goal-hype") {
+        wireSwitch(propertiesEl.querySelector("#pHypeTimer"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { showTimer: on } } }));
+        wireSwitch(propertiesEl.querySelector("#pHypeTop"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { showTop: on } } }));
+      }
       // CRT есть только у терминальной цели: у остальных тумблеров нет.
       wireTerminalLook(inst);
       // Наклон есть только у 3D-целей: у обычной «goal» ползунка нет.
