@@ -289,11 +289,14 @@ describe("WidgetTerminalGoal", () => {
     widget.unmount();
   });
 
-  test("строка состояния и CRT-тумблер", () => {
+  test("нижней строки состояния нет, CRT-тумблер работает", () => {
     const widget = new WidgetTerminalGoal(item("terminal-goal"), makeContext("terminal"));
     widget.mount(makeEl("div"));
 
-    expect(widget.statusEl.innerHTML).toContain("[ONLINE]");
+    // Нижняя полоска со статусом у цели убрана: окно не выше остальных.
+    expect(widget.windowEl.children.some((child) => child.className === "terminal-status")).toBe(
+      false,
+    );
     expect(widget.element.dataset.crt).toBe("on");
 
     widget.update({ config: { crt: false } });

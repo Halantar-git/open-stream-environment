@@ -71,7 +71,6 @@
       this.titleEl = null;
       this.barEl = null;
       this.amountEl = null;
-      this.statusEl = null;
       this.bareTitleEl = null;
       // Ширина клетки и служебного символа в текущем шрифте: по ним считается,
       // сколько клеток влезает в панель.
@@ -131,12 +130,6 @@
         "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
       body.appendChild(this.amountEl);
 
-      // Строка состояния под шкалой — как в терминале: видно, что виджет
-      // жив и когда последний раз обновлялся.
-      this.statusEl = document.createElement("div");
-      this.statusEl.className = "terminal-status";
-      this.windowEl.appendChild(this.statusEl);
-
       this._updateDom();
 
       // Ширину двигает не только перетаскивание рамки: окно OBS и превью
@@ -164,7 +157,6 @@
       this.titleEl = null;
       this.barEl = null;
       this.amountEl = null;
-      this.statusEl = null;
       this.bareTitleEl = null;
     }
 
@@ -335,14 +327,6 @@
         `${escapeHtml(currencySymbol(goal.currency))}`;
       const titlePrefix = framed ? "" : `${escapeHtml(title)}  `;
       this.amountEl.innerHTML = titlePrefix + amounts;
-
-      if (this.statusEl) {
-        this.statusEl.innerHTML =
-          '<span class="terminal-status__flag is-idle">[ONLINE]</span>' +
-          '<span>goal</span>' +
-          '<span>utf-8</span>' +
-          `<span class="terminal-status__spacer">${escapeHtml(BaseWidget.clockTime())}</span>`;
-      }
     }
   }
 
