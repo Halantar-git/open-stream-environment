@@ -31,7 +31,11 @@
     typeof module !== "undefined" && module.exports
       ? require("./base-widget")
       : root.OSEWidgets && root.OSEWidgets.BaseWidget;
-  const HypeTrainWidget = factory(BaseWidget);
+  const GoalBar =
+    typeof module !== "undefined" && module.exports
+      ? require("./goal-bar")
+      : root.OSEWidgets && root.OSEWidgets.GoalBar;
+  const HypeTrainWidget = factory(BaseWidget, GoalBar);
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = HypeTrainWidget;
@@ -39,7 +43,7 @@
     root.OSEWidgets = root.OSEWidgets || {};
     root.OSEWidgets.HypeTrainWidget = HypeTrainWidget;
   }
-})(typeof window !== "undefined" ? window : globalThis, function (BaseWidget) {
+})(typeof window !== "undefined" ? window : globalThis, function (BaseWidget, GoalBar) {
   "use strict";
 
   // Доля до следующего уровня. `goal` — порог текущего уровня, `progress` —
@@ -159,21 +163,8 @@
     }
 
     _barHtml(pct) {
-      // Та же шкала, что у goalbar: в теме Elite — сегментный отсчёт Cobra,
-      // в остальных — обычная линейная полоса.
-      if (this.context.activeThemeId !== "elite") {
-        return `<div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>`;
-      }
-
-      const SEGMENTS = 10;
-      let cells = "";
-      for (let i = 0; i < SEGMENTS; i += 1) {
-        const segStart = (i * 100) / SEGMENTS;
-        const segSize = 100 / SEGMENTS;
-        const fill = Math.max(0, Math.min(1, (pct - segStart) / segSize));
-        cells += `<div class="widget-goal__seg"><div class="widget-goal__seg-fill" style="width:${Math.round(fill * 100)}%"></div></div>`;
-      }
-      return `<div class="widget-goal__segments">${cells}</div>`;
+      // Та же шкала, что у goalbar: сегменты в Elite, полоса в остальных.
+      return GoalBar.barHtml(pct, this.context.activeThemeId);
     }
 
     // Первый вклад по сумме: Twitch уже сортирует список, но берём по значению,

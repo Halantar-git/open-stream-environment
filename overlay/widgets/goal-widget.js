@@ -24,7 +24,11 @@
     typeof module !== "undefined" && module.exports
       ? require("./base-widget")
       : root.OSEWidgets && root.OSEWidgets.BaseWidget;
-  const GoalWidget = factory(BaseWidget);
+  const GoalBar =
+    typeof module !== "undefined" && module.exports
+      ? require("./goal-bar")
+      : root.OSEWidgets && root.OSEWidgets.GoalBar;
+  const GoalWidget = factory(BaseWidget, GoalBar);
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = GoalWidget;
@@ -32,7 +36,7 @@
     root.OSEWidgets = root.OSEWidgets || {};
     root.OSEWidgets.GoalWidget = GoalWidget;
   }
-})(typeof window !== "undefined" ? window : globalThis, function (BaseWidget) {
+})(typeof window !== "undefined" ? window : globalThis, function (BaseWidget, GoalBar) {
   "use strict";
 
   class GoalWidget extends BaseWidget {
@@ -63,20 +67,9 @@
 
     _barHtml(pct) {
       // The Elite (2D) theme uses the Cobra-style 10-segment readout; every
-      // other theme keeps the standard linear progress bar.
-      if (this.context.activeThemeId !== "elite") {
-        return `<div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>`;
-      }
-
-      const SEGMENTS = 10;
-      let cells = "";
-      for (let i = 0; i < SEGMENTS; i++) {
-        const segStart = (i * 100) / SEGMENTS;
-        const segSize = 100 / SEGMENTS;
-        const fill = Math.max(0, Math.min(1, (pct - segStart) / segSize));
-        cells += `<div class="widget-goal__seg"><div class="widget-goal__seg-fill" style="width:${Math.round(fill * 100)}%"></div></div>`;
-      }
-      return `<div class="widget-goal__segments">${cells}</div>`;
+      // other theme keeps the standard linear progress bar. Шкала общая с
+      // Hype Train и комбо-виджетом — см. `goal-bar.js`.
+      return GoalBar.barHtml(pct, this.context.activeThemeId);
     }
   }
 
