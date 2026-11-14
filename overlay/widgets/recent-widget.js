@@ -137,6 +137,8 @@
           return t("recent.boostySub", { user });
         case "boosty_resub":
           return t("recent.boostyResub", { user });
+        case "raid":
+          return t("recent.raid", { user, viewers: evt.viewers || 0 });
         default:
           return user;
       }

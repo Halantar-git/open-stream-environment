@@ -55,7 +55,18 @@ const SUBCOMMANDS: &[(&str, &[&str])] = &[
     ("death", &["+1", "-1", "set", "reset"]),
     ("goal", &["add"]),
     ("lang", &["ru", "en"]),
-    ("alert", &["follow", "sub", "gift_sub", "cheer", "donation"]),
+    (
+        "alert",
+        &[
+            "follow",
+            "sub",
+            "gift_sub",
+            "cheer",
+            "donation",
+            "raid",
+            "hype_train",
+        ],
+    ),
     ("ticker", &["breaking"]),
     ("logs", &["info", "success", "warn", "error", "hint", "all"]),
     ("media", &["list", "cleanup"]),
@@ -808,7 +819,15 @@ impl Cli<'_> {
 
     fn alert(&self, kind: Option<&str>) {
         let kind = kind.unwrap_or("");
-        let valid = ["follow", "sub", "gift_sub", "cheer", "donation"];
+        let valid = [
+            "follow",
+            "sub",
+            "gift_sub",
+            "cheer",
+            "donation",
+            "raid",
+            "hype_train",
+        ];
         if !valid.contains(&kind) {
             self.log(
                 "error",
@@ -827,6 +846,12 @@ impl Cli<'_> {
                 alert["amount"] = json!(300);
                 alert["currency"] = json!("RUB");
                 alert["message"] = json!("Удачного стрима!");
+            }
+            "raid" => alert["viewers"] = json!(12),
+            "hype_train" => {
+                alert["level"] = json!(3);
+                alert["total"] = json!(2400);
+                alert["goal"] = json!(5000);
             }
             _ => {}
         }

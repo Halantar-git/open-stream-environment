@@ -208,6 +208,17 @@
       minH: 4,
       defaultConfig: { showPercentage: false },
     },
+    "hype-train": {
+      type: "hype-train",
+      label: "Hype Train",
+      description: "Уровень, прогресс и таймер Hype Train (Twitch)",
+      icon: "widgetHypeTrain",
+      services: ["twitchEvents"],
+      defaultGeometry: { x: 3, y: 76, w: 30, h: 8 },
+      minW: 16,
+      minH: 5,
+      defaultConfig: { showTimer: true, showTop: true },
+    },
     chat: {
       type: "chat",
       label: "Чат Twitch",

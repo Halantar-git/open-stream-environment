@@ -173,6 +173,10 @@ pub struct Diagnostics {
     /// показала трек, а не ждала следующего изменения: очередь у сервиса,
     /// и событие доната к нам может больше не прийти.
     donatex_music_now: Mutex<Option<Value>>,
+    /// Текущий Hype Train: уровень и прогресс. Хранится, чтобы виджет после
+    /// перезагрузки источника в OBS сразу показал поезд, а не ждал вклада.
+    /// `None` — поезда нет.
+    hype_train: Arc<Mutex<Option<Value>>>,
     /// Цикл «Колеса Фортуны»: спин, автоспин и автоскрытие (порт таймеров
     /// `createServer` из `index.js`).
     wheel: Arc<WheelCycle>,
@@ -409,6 +413,7 @@ impl Diagnostics {
             alert_queue,
             pending_video: Mutex::new(None),
             donatex_music_now: Mutex::new(None),
+            hype_train: Arc::new(Mutex::new(None)),
             wheel,
             longshot,
             rates: crate::integrations::exchange_rates::shared(),
@@ -920,6 +925,7 @@ impl Diagnostics {
             remote_scene: Arc::clone(&self.remote_scene),
             notifier: Arc::clone(&self.notifier),
             rates: Arc::clone(&self.rates),
+            hype_train: Arc::clone(&self.hype_train),
         }
     }
 
@@ -2108,6 +2114,14 @@ impl Diagnostics {
             .clone()
     }
 
+    /// Текущий Hype Train для виджета и снимка состояния; `None` — поезда нет.
+    pub fn hype_train(&self) -> Option<Value> {
+        self.hype_train
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
     fn clear_donatex_music_now(&self) {
         *self
             .donatex_music_now
@@ -2234,6 +2248,12 @@ impl Diagnostics {
             // Счёт стрима с итогом в базовой валюте: суммы по валютам сами по
             // себе панели недостаточно — ей нужен один итог.
             map.insert("sessionDonations".to_string(), self.session_stats());
+            // Hype Train едет прямо сейчас: оверлей, перезагрузившийся в OBS,
+            // сразу рисует поезд, а не ждёт следующего вклада.
+            map.insert(
+                "hypeTrain".to_string(),
+                self.hype_train().unwrap_or(Value::Null),
+            );
             // Родные смайлы канала: оверлей открывает их по имени, а в анонимном
             // чате их нет — список приходит только от нас.
             map.insert(
@@ -2966,6 +2986,9 @@ struct BusContext {
     remote_scene: Arc<OnceLock<RemoteSceneFn>>,
     notifier: Arc<OnceLock<NotifyFn>>,
     rates: crate::integrations::exchange_rates::Shared,
+    /// Текущий Hype Train — под `Arc`: шина правит его из фоновой задачи EventSub,
+    /// а снимок читает при подключении оверлея.
+    hype_train: Arc<Mutex<Option<Value>>>,
 }
 
 fn apply_bus_event(event: &Value, ctx: &BusContext) {
@@ -2980,6 +3003,7 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
         remote_scene,
         notifier,
         rates,
+        hype_train,
     } = ctx;
     let kind = event["type"].as_str().unwrap_or("");
     let payload = event.get("payload").cloned().unwrap_or(Value::Null);
@@ -3110,6 +3134,39 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
                 ),
             }
         }
+        "hype_train" => {
+            let active = payload
+                .get("active")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let level = payload.get("level").and_then(Value::as_i64).unwrap_or(0);
+            let previous = {
+                let mut state = hype_train.lock().unwrap_or_else(|error| error.into_inner());
+                let previous = state
+                    .as_ref()
+                    .and_then(|value| value.get("level"))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
+                *state = if active { Some(payload.clone()) } else { None };
+                previous
+            };
+            broadcast_clients(clients, event_types::HYPE_TRAIN_UPDATE, payload.clone());
+            // Карточка — только на новый уровень: `progress` приходит на
+            // каждый вклад, и алерт на каждые сто бит забил бы очередь.
+            if active && level > previous {
+                publish_alert_static(
+                    &json!({
+                        "kind": "hype_train",
+                        "level": level,
+                        "total": payload.get("total").cloned().unwrap_or(Value::Null),
+                        "goal": payload.get("goal").cloned().unwrap_or(Value::Null),
+                    }),
+                    config,
+                    queue,
+                    clients,
+                );
+            }
+        }
         "donatex_ai_event" => {
             // Ответ ИИ-персонажа DonateX — отдельному виджету, а не алертам.
             broadcast_clients(clients, event_types::DONATEX_AI_EVENT, payload);
@@ -3212,6 +3269,8 @@ fn apply_alert_side_effects(
                 "months": alert.get("months").cloned().unwrap_or(Value::Null),
                 "streakMonths": alert.get("streakMonths").cloned().unwrap_or(Value::Null),
                 "resub": alert.get("resub").cloned().unwrap_or(Value::Null),
+                // Рейд без числа зрителей в ленте выглядит просто ником.
+                "viewers": alert.get("viewers").cloned().unwrap_or(Value::Null),
             }),
             now,
         );

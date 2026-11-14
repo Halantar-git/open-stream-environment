@@ -53,6 +53,7 @@ event_types! {
     TICKER_PAUSE => "ticker_pause",
     TICKER_CONTROL => "ticker_control",
     GOAL_UPDATE => "goal_update",
+    HYPE_TRAIN_UPDATE => "hype_train",
     DONATEX_AI_EVENT => "donatex_ai_event",
     MUSIC_PLAY => "music_play",
     MUSIC_CONTROL => "music_control",
@@ -242,7 +243,7 @@ pub const CONNECTION_SERVICES: [&str; 6] = [
 ///
 /// Таблицей, а не структурой: виды приходят строками из чата и наград, и
 /// значение ищется по имени.
-pub const ALERT_DURATIONS_MS: [(&str, i64); 11] = [
+pub const ALERT_DURATIONS_MS: [(&str, i64); 13] = [
     ("follow", 5000),
     ("sub", 6000),
     ("gift_sub", 6000),
@@ -254,6 +255,10 @@ pub const ALERT_DURATIONS_MS: [(&str, i64); 11] = [
     ("wheel_winner", 8000),
     ("reward", 6000),
     ("ai", 7000),
+    // Рейд показываем дольше обычного алерта: зритель должен успеть
+    // прочитать откуда пришли и сколько человек.
+    ("raid", 8000),
+    ("hype_train", 6000),
 ];
 
 /// Сколько показывать алерт этого вида; `None` — вид неизвестен.

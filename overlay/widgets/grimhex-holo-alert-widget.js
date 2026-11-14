@@ -268,6 +268,8 @@
         case "wheel_start": return t("alert.wheelStart");
         case "wheel_winner": return t("alert.wheelWinner");
         case "reward": return t("alert.reward");
+        case "raid": return t("alert.raid");
+        case "hype_train": return t("alert.hypeTrain");
         default: return "";
       }
     }
@@ -275,6 +277,7 @@
     formatAmount(alert) {
       const { t, formatMoney, currencySymbol } = this.context;
       if (alert.kind === "cheer") return t("alert.cheerBits", { amount: alert.amount });
+      if (alert.kind === "raid") return t("alert.raidViewers", { viewers: alert.viewers || 0 });
       if (alert.kind === "donation") {
         return `${formatMoney(alert.amount)} ${currencySymbol(alert.currency || "RUB")}`;
       }
@@ -309,6 +312,8 @@
         if (alert.isElimination) nameHtml = t("alert.eliminated", { name });
         else if (alert.isFinalWinner) nameHtml = t("alert.finalWinner", { name });
         else nameHtml = t("alert.winner", { name });
+      } else if (alert.kind === "hype_train") {
+        nameHtml = escapeHtml(t("alert.hypeTrainLevel", { level: alert.level || 1 }));
       }
 
       this.contentEl.innerHTML =

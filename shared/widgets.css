@@ -269,6 +269,26 @@
   content: none !important;
 }
 
+/* ---------- Hype Train ---------- */
+/* Корпус берётся у цели (`widget-goal`), здесь — только свои строки. */
+.widget-hype__meta {
+  font-variant-numeric: tabular-nums;
+}
+.widget-hype__timer {
+  font-family: var(--font-mono);
+  font-size: clamp(10px, 2.8cqw, 12px);
+  color: var(--md-secondary);
+  white-space: nowrap;
+}
+.widget-hype__top {
+  font-family: var(--font-mono);
+  font-size: clamp(9px, 2.6cqw, 11px);
+  color: var(--md-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Elite (2D): segmented goal bar — 10 equal hull-panel cells with 1px gaps,
    each filling with the cockpit-orange accent (matches the Cobra goal). */
 .widget-goal__segments {

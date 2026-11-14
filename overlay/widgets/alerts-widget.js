@@ -141,6 +141,10 @@
           return t("alert.wheelWinner");
         case "reward":
           return t("alert.reward");
+        case "raid":
+          return t("alert.raid");
+        case "hype_train":
+          return t("alert.hypeTrain");
         default:
           return "";
       }
@@ -149,6 +153,7 @@
     formatAmount(alert) {
       const { t, formatMoney, currencySymbol } = this.context;
       if (alert.kind === "cheer") return t("alert.cheerBits", { amount: alert.amount });
+      if (alert.kind === "raid") return t("alert.raidViewers", { viewers: alert.viewers || 0 });
       if (alert.kind === "donation") return `${formatMoney(alert.amount)} ${currencySymbol(alert.currency || "RUB")}`;
       if (alert.kind === "boosty_sub" || alert.kind === "boosty_resub") {
         return alert.amount ? `${formatMoney(alert.amount)} ${currencySymbol(alert.currency || "RUB")}` : "";
@@ -165,6 +170,7 @@
       const showAmount =
         alert.kind === "donation" ||
         alert.kind === "cheer" ||
+        alert.kind === "raid" ||
         ((alert.kind === "boosty_sub" || alert.kind === "boosty_resub") && Number(alert.amount) > 0);
       let icon = ICONS[alert.kind] || "";
       if (alert.kind === "wheel_start") icon = "🎉";
@@ -184,6 +190,9 @@
       } else if (alert.kind === "reward") {
         nameHtml = escapeHtml(alert.rewardTitle || alert.user || "");
         if (alert.message) messageHtml = `<div class="widget-alert__message">«${escapeHtml(alert.message)}»</div>`;
+      } else if (alert.kind === "hype_train") {
+        // У поезда нет автора события: заголовок карточки — его уровень.
+        nameHtml = escapeHtml(t("alert.hypeTrainLevel", { level: alert.level || 1 }));
       } else if (alert.kind === "ai" || alert.kind === "donation" || alert.kind === "cheer") {
         if (alert.message) messageHtml = `<div class="widget-alert__message">«${escapeHtml(alert.message)}»</div>`;
         // Заказанный трек показываем рядом с суммой: зритель видит, за что

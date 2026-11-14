@@ -21,7 +21,7 @@ use crate::storage::history::js_truthy;
 pub const SUBSCRIBE_URL: &str = "https://api.twitch.tv/helix/eventsub/subscriptions";
 
 /// Названия подписок берутся из документации Twitch; порядок — как в JS.
-const SUBSCRIPTION_TYPES: [(&str, &str); 6] = [
+const SUBSCRIPTION_TYPES: [(&str, &str); 10] = [
     ("channel.follow", "2"),
     ("channel.subscribe", "1"),
     // Продление с числом месяцев и сообщением зрителя: без него длительность
@@ -30,20 +30,29 @@ const SUBSCRIPTION_TYPES: [(&str, &str); 6] = [
     ("channel.subscription.gift", "1"),
     ("channel.cheer", "1"),
     ("channel.channel_points_custom_reward_redemption.add", "1"),
+    // Рейд: условие — получатель, а не вещатель (см. `subscriptions`).
+    ("channel.raid", "1"),
+    // Hype Train второй версии: у неё есть золотой поезд и вклад участников.
+    ("channel.hype_train.begin", "2"),
+    ("channel.hype_train.progress", "2"),
+    ("channel.hype_train.end", "2"),
 ];
 
 /// Подписки EventSub для вещателя: тип, версия и условие.
 ///
 /// У `channel.follow` второй версии условие требует и модератора — им выступает
-/// сам вещатель, поэтому идентификатор стоит в обоих полях.
+/// сам вещатель, поэтому идентификатор стоит в обоих полях. У `channel.raid`
+/// ключ другой — рейд направлен *на* канал, поэтому `to_broadcaster_user_id`.
 pub fn subscriptions(broadcaster_id: &str) -> Vec<Value> {
     SUBSCRIPTION_TYPES
         .iter()
         .map(|(kind, version)| {
-            let condition = if *kind == "channel.follow" {
-                json!({ "broadcaster_user_id": broadcaster_id, "moderator_user_id": broadcaster_id })
-            } else {
-                json!({ "broadcaster_user_id": broadcaster_id })
+            let condition = match *kind {
+                "channel.follow" => {
+                    json!({ "broadcaster_user_id": broadcaster_id, "moderator_user_id": broadcaster_id })
+                }
+                "channel.raid" => json!({ "to_broadcaster_user_id": broadcaster_id }),
+                _ => json!({ "broadcaster_user_id": broadcaster_id }),
             };
             json!({ "type": kind, "version": version, "condition": condition })
         })
@@ -389,10 +398,52 @@ pub fn notification_events(config: &Value, payload: &Value) -> Vec<Value> {
                 ));
             }
         }
+        "channel.raid" => {
+            // Рейд приходит уже после того, как зрители пришли: показываем
+            // откуда и сколько, без прироста счётчиков — фолловеры придут своими
+            // событиями, если зрители останутся.
+            events.push(bus_event(
+                "alert",
+                json!({
+                    "kind": "raid",
+                    "user": text_of(event.get("from_broadcaster_user_name")),
+                    "viewers": event.get("viewers").cloned().unwrap_or(Value::Null),
+                }),
+            ));
+        }
+        // Hype Train — состояние, а не готовый алерт: уровень сравнивает уже
+        // шина, чтобы не показывать карточку на каждый вклад.
+        "channel.hype_train.begin" | "channel.hype_train.progress" => {
+            events.push(hype_train_state(&event, true));
+        }
+        "channel.hype_train.end" => {
+            events.push(hype_train_state(&event, false));
+        }
         _ => {}
     }
 
     events
+}
+
+/// Состояние Hype Train для шины и виджета.
+///
+/// `active` — поезд едет; после `end` уровень и сумма остаются для итоговой
+/// карточки, а `ended` отличает её от текущего поезда на виджете.
+fn hype_train_state(event: &Value, active: bool) -> Value {
+    bus_event(
+        "hype_train",
+        json!({
+            "active": active,
+            "ended": !active,
+            "level": event.get("level").cloned().unwrap_or(Value::Null),
+            "total": event.get("total").cloned().unwrap_or(Value::Null),
+            "progress": event.get("progress").cloned().unwrap_or(Value::Null),
+            "goal": event.get("goal").cloned().unwrap_or(Value::Null),
+            "topContributions": event.get("top_contributions").cloned().unwrap_or(json!([])),
+            "expiresAt": event.get("expires_at").cloned().unwrap_or(Value::Null),
+            "cooldownEndsAt": event.get("cooldown_ends_at").cloned().unwrap_or(Value::Null),
+        }),
+    )
 }
 
 /// Разобранное сообщение WebSocket EventSub.
@@ -476,7 +527,7 @@ mod tests {
     #[test]
     fn subscriptions_cover_the_event_types() {
         let subs = subscriptions("bid");
-        assert_eq!(subs.len(), 6);
+        assert_eq!(subs.len(), 10);
         assert_eq!(subs[0]["type"], json!("channel.follow"));
         assert_eq!(subs[0]["version"], json!("2"));
         // Follow второй версии требует и модератора — это сам вещатель.
@@ -488,6 +539,16 @@ mod tests {
             json!("channel.channel_points_custom_reward_redemption.add")
         );
         assert_eq!(subs[5]["condition"]["broadcaster_user_id"], json!("bid"));
+        // У рейда ключ условия другой: он направлен на канал, а не от него.
+        assert_eq!(subs[6]["type"], json!("channel.raid"));
+        assert_eq!(subs[6]["condition"]["to_broadcaster_user_id"], json!("bid"));
+        assert!(subs[6]["condition"].get("broadcaster_user_id").is_none());
+        assert_eq!(subs[7]["type"], json!("channel.hype_train.begin"));
+        assert_eq!(subs[7]["version"], json!("2"));
+        assert_eq!(subs[9]["type"], json!("channel.hype_train.end"));
+        for sub in &subs[7..] {
+            assert_eq!(sub["condition"]["broadcaster_user_id"], json!("bid"));
+        }
     }
 
     #[test]
@@ -688,6 +749,70 @@ mod tests {
         assert_eq!(cheer.len(), 1);
         assert_eq!(cheer[0]["payload"]["kind"], json!("cheer"));
         assert_eq!(cheer[0]["payload"]["amount"], json!(250));
+    }
+
+    #[test]
+    fn a_raid_becomes_an_alert_with_the_incoming_channel() {
+        let events = notification_events(
+            &json!({}),
+            &json!({
+                "subscription": { "type": "channel.raid" },
+                "event": {
+                    "from_broadcaster_user_name": "raider",
+                    "from_broadcaster_user_login": "raider",
+                    "viewers": 42,
+                },
+            }),
+        );
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["type"], json!("alert"));
+        assert_eq!(events[0]["payload"]["kind"], json!("raid"));
+        assert_eq!(events[0]["payload"]["user"], json!("raider"));
+        assert_eq!(events[0]["payload"]["viewers"], json!(42));
+    }
+
+    #[test]
+    fn a_hype_train_reports_state_and_ends_inactive() {
+        let progress = notification_events(
+            &json!({}),
+            &json!({
+                "subscription": { "type": "channel.hype_train.progress" },
+                "event": {
+                    "level": 2,
+                    "total": 1200,
+                    "progress": 400,
+                    "goal": 800,
+                    "expires_at": "2026-01-01T00:05:00Z",
+                    "top_contributions": [{ "type": "bits", "user_name": "fan", "value": 300 }],
+                },
+            }),
+        );
+        assert_eq!(progress.len(), 1);
+        assert_eq!(progress[0]["type"], json!("hype_train"));
+        assert_eq!(progress[0]["payload"]["active"], json!(true));
+        assert_eq!(progress[0]["payload"]["level"], json!(2));
+        assert_eq!(progress[0]["payload"]["goal"], json!(800));
+        assert_eq!(
+            progress[0]["payload"]["topContributions"][0]["user_name"],
+            json!("fan")
+        );
+
+        let end = notification_events(
+            &json!({}),
+            &json!({
+                "subscription": { "type": "channel.hype_train.end" },
+                "event": {
+                    "level": 2,
+                    "total": 1600,
+                    "ended_at": "2026-01-01T00:05:00Z",
+                    "cooldown_ends_at": "2026-01-01T01:05:00Z",
+                },
+            }),
+        );
+        assert_eq!(end[0]["payload"]["active"], json!(false));
+        assert_eq!(end[0]["payload"]["ended"], json!(true));
+        assert_eq!(end[0]["payload"]["level"], json!(2));
+        assert_eq!(end[0]["payload"]["total"], json!(1600));
     }
 
     #[test]

@@ -486,6 +486,27 @@ export function initCanvasEditor({
         const transform = perspectiveStyle(config);
         return transform ? `<div style="width:100%;height:100%;transform:${transform};transform-style:preserve-3d;">${preview}</div>` : preview;
       }
+      case "hype-train": {
+        // Превью повторяет виджет: пример уровня, шкалы и таймера, чтобы
+        // карточку на канвасе было видно до начала настоящего поезда.
+        const noBg = config.showBackground === false ? " widget-goal--no-bg" : "";
+        const timer =
+          config.showTimer === false ? "" : '<span class="widget-hype__timer">4:32</span>';
+        const top =
+          config.showTop === false
+            ? ""
+            : `<div class="widget-hype__top">${escapeHtml(
+                t("hypeTrain.top", { user: "star_gazer", value: formatMoney(1500) }),
+              )}</div>`;
+        return `<div class="widget-goal widget-hype${noBg}">
+          <div class="widget-goal__row"><span class="widget-goal__title">${escapeHtml(t("hypeTrain.title"))}</span><span class="widget-goal__amounts"><b>${escapeHtml(t("hypeTrain.level", { level: 3 }))}</b></span></div>
+          <div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:46%"></div></div>
+          <div class="widget-goal__row widget-hype__meta"><span class="widget-goal__amounts">${escapeHtml(
+            t("hypeTrain.progress", { current: formatMoney(2300), target: formatMoney(5000) }),
+          )}</span>${timer}</div>
+          ${top}
+        </div>`;
+      }
       case "alerts":
         return `<div class="widget-alerts-host"><div class="widget-alert" data-kind="follow">
           <div class="widget-alert__icon">${ICONS.follow}</div>

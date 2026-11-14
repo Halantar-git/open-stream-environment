@@ -38,6 +38,7 @@
     TICKER_PAUSE: "ticker_pause", // { paused } — лента стоит: оверлеи останавливают бегущую строку
     TICKER_CONTROL: "ticker_control", // { action: "remove"|"clear", text? } — убрать отправленное сообщение из ленты
     GOAL_UPDATE: "goal_update", // { current, target, title, currency }
+    HYPE_TRAIN_UPDATE: "hype_train", // { active, ended, level, total, progress, goal, topContributions, expiresAt }
     DONATEX_AI_EVENT: "donatex_ai_event", // { characterName, aiText, aiAudio, user?, amount?, currency?, message? } — ответ ИИ-персонажа DonateX
     MUSIC_PLAY: "music_play", // { musicLink, musicTitle?, user?, silent? } — трек для виджета музыки (донат, проверка или опрос DonateX)
     MUSIC_CONTROL: "music_control", // { action: "skip" | "stop" } — управление плеером из инспектора и опроса DonateX
@@ -231,6 +232,8 @@
     wheel_winner: 8000,
     reward: 6000,
     ai: 7000,
+    raid: 8000,
+    hype_train: 6000,
   };
 
   const api = { EVENT_TYPES, CONNECTION_SERVICES, ALERT_DURATIONS_MS };

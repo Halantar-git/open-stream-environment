@@ -153,7 +153,7 @@
       "simSub": "sim sub <username> [tier] — simulate a Twitch subscription",
       "simPoints": "sim points <reward_title> — simulate a channel-points redemption",
       "simRaid": "sim raid <username> <viewers> — simulate a raid",
-      "alert": "alert <follow|sub|gift_sub|cheer|donation> — test alert",
+      "alert": "alert <follow|sub|gift_sub|cheer|donation|raid|hype_train> — test alert",
       "ticker": "ticker [breaking] <text> — message to the news ticker",
       "chat": "chat <message> — test chat message",
       "theme": "theme <id> | themes — switch/list themes",
@@ -654,7 +654,11 @@
     "finalWinner": "🎉 Winner: {{name}}!",
     "winner": "🏆 Winner: {{name}}!",
     "reward": "Reward",
-    "ai": "AI character"
+    "ai": "AI character",
+    "raid": "Raid",
+    "raidViewers": "{{viewers}} viewers",
+    "hypeTrain": "Hype Train",
+    "hypeTrainLevel": "Level {{level}}"
   },
   "wheelScene": {
     "participantsTitle": "Participants: {{count}}"
@@ -668,6 +672,7 @@
     "donation": "{{user}} donated {{amount}}",
     "boostySub": "{{user}} subscribed on Boosty",
     "boostyResub": "{{user}} renewed Boosty subscription",
+    "raid": "{{user}} raided with {{viewers}} viewers",
     "empty": "Empty"
   },
   "donatexAi": {
@@ -741,6 +746,7 @@
     "tagSub": "SUB",
     "tagGift": "GIFT",
     "tagReward": "REWARD",
+    "tagRaid": "RAID",
     "tagGoal": "GOAL",
     "tagTop": "TOP DONATION",
     "tagChat": "CHAT",
@@ -759,10 +765,17 @@
     "goalTitle": "Goal “{{title}}”: {{current}} of {{target}}",
     "top": "Top donation: {{user}} — {{amount}}",
     "chat": "{{user}}: {{message}}",
-    "wheelStart": "Giveaway started — join in chat",
+    "wheelStart": "Giveaway started — join the chat",
     "wheelWinner": "Giveaway winner: {{user}}",
+    "raid": "Raid: {{user}} — {{viewers}} viewers",
     "anonymous": "Anonymous",
     "empty": "Quiet for now — waiting for stream events"
+  },
+  "hypeTrain": {
+    "title": "Hype Train",
+    "level": "Level {{level}}",
+    "progress": "{{current}} / {{target}}",
+    "top": "Top: {{user}} · {{value}}"
   },
   "widgets": {
     "alerts": "Alerts",
@@ -771,6 +784,8 @@
     "layer-alertDesc": "An alert made of layers: video, images and text on a timeline",
     "goal": "Donation goal",
     "goalDesc": "Collection progress bar",
+    "hype-train": "Hype Train",
+    "hype-trainDesc": "Hype Train level, progress and timer (Twitch)",
     "chat": "Twitch chat",
     "chatDesc": "Channel chat message feed",
     "recent": "Recent events",
@@ -1236,6 +1251,8 @@
     "goalSync": "Raised from the service",
     "goalSyncHint": "“Raised” comes from the DonationAlerts or DonateX campaign. Turn off if an old campaign with the same target keeps closing the bar without donations.",
     "showPercent": "Show %",
+    "hypeTimer": "Timer until reset",
+    "hypeTop": "Best contribution",
     "showBackground": "Background",
     "maxMessages": "Max messages",
     "chatShowTime": "Show time",
@@ -1509,6 +1526,7 @@
     "subscription": "Subscription",
     "months": "{{months}} mo.",
     "follow": "Follow",
+    "raid": "Raid",
     "cheer": "Cheer",
     "reward": "Reward",
     "test": "test",
@@ -1951,7 +1969,8 @@
       "p10": "The DonateX widget links — donation, AI character and music — are set in Settings → DonateX. They open hidden in the overlay: the service sees the widgets as connected and plays the sound itself, while OSE draws the picture. Our music widget then shows the title and does not duplicate the sound.",
       "p11": "Linking a music widget makes DonateX own the queue: our row shows the track their page is playing, even if the donation came earlier or the track was queued in the service dashboard. For YouTube links the title is taken from the video itself. The row stays while the music plays and disappears when the service stops the queue — it has no twenty-second timer. If the widget has tilt enabled or the theme runs in 3D, it fades in and out smoothly.",
       "p12": "Alerts type their text character by character, as in the Terminal theme: the event label, name, amount and message appear in order, with a blinking caret at the end. The panel height is measured against the full text, so the message never spills past the edge while typing. The chats of all themes type the message itself the same way, while the time and name appear at once; when messages arrive back to back, the unfinished one is completed instantly so the chat keeps up. With the system's reduced motion enabled, the text appears at once.",
-      "p13": "“Recent events” can become a separate block: the inspector has a Title field and category checkboxes. Check only “Follower” to get latest followers; with nothing checked every event is shown. The same card can serve as latest donations or latest subscriptions."
+      "p13": "“Recent events” can become a separate block: the inspector has a Title field and category checkboxes. Check only “Follower” to get latest followers; with nothing checked every event is shown. The same card can serve as latest donations or latest subscriptions.",
+      "p14": "The Hype Train widget shows the train level, the bar to the next level, the total and the timer until reset, with the best contribution below. The inspector can hide the timer, the top contribution and the background. While there is no train the widget takes no space on screen — it appears when the train starts and disappears when Twitch ends it. The state lives on the server, so the OBS source can be reloaded mid-train and the widget comes back at once."
     },
     "alertLayers": {
       "title": "Alert composition",
@@ -2032,6 +2051,8 @@
       "p2": "For follow/sub/cheer alerts you need a Twitch application and authorization.",
       "p3": "You can send chat messages from the Chat window and Web Remote — they are posted as the streamer via Twitch Helix (scope user:write:chat), so sending requires the authorization described below.",
       "p4": "Chat emotes are matched by name. The channel's own set comes from Twitch, third-party ones (7TV and FrankerFaceZ) are looked up by name, and emotes of channels you are subscribed to appear after reconnecting Twitch once: the new scopes include reading emotes (user:read:emotes). Emotes of channels you are not subscribed to and other channels' BetterTTV emotes are not found this way — Twitch does not give them to your account.",
+      "p5": "A raid arrives on its own when another channel raids you: it needs no scopes or settings. The alerts show a card with the channel name and viewer count, and the event goes to Recent events and the news ticker. Raids do not add followers: Twitch sends those as separate events if the viewers stay.",
+      "p6": "Hype Train is available on Affiliate and Partner channels. It needs the channel:read:hype_train scope — after updating the app reconnect Twitch, otherwise no events arrive. The alert appears when the train starts and on every new level, while the Hype Train widget holds the bar to the next level, the total, the timer until reset and the best contribution. With no train running the widget is hidden. You can preview the card from the terminal with alert hype_train — the widget itself can only be checked with a real train.",
       "s1": "Register an app at dev.twitch.tv/console/apps.",
       "s2": "Set the Redirect URI to the value shown in Settings → Twitch.",
       "s3": "Paste the Client ID and Client Secret.",

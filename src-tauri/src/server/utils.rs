@@ -64,6 +64,13 @@ pub fn build_test_alert(kind: &str) -> Value {
                 "message": message,
             })
         }
+        "raid" => json!({ "kind": "raid", "user": user, "viewers": 12 }),
+        "hype_train" => json!({
+            "kind": "hype_train",
+            "level": 3,
+            "total": 2400,
+            "goal": 5000,
+        }),
         _ => json!({ "kind": "follow", "user": user }),
     }
 }

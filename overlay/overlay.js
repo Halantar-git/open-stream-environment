@@ -407,6 +407,7 @@
   manager.register("alerts", OW.AlertsWidget);
   manager.register("layer-alert", OW.LayerAlertWidget);
   manager.register("goal", OW.GoalWidget);
+  manager.register("hype-train", OW.HypeTrainWidget);
   manager.register("chat", OW.ChatWidget);
   manager.register("recent", OW.RecentWidget);
   manager.register("grimhex-recent", OW.RecentWidget3d);
@@ -518,6 +519,9 @@
         configureEmotes(p.twitchChannel, p.twitchBroadcasterId);
         setNativeEmotes(p.twitchEmotes);
         state.goal = p.goal || state.goal;
+        // Hype Train приходит в снимке: источник в OBS, перезагруженный посреди
+        // поезда, должен сразу нарисовать шкалу.
+        state.hypeTrain = p.hypeTrain || null;
         state.recentEvents = p.recentEvents || [];
         state.stats = p.stats || state.stats;
         state.topDonation = p.topDonation || state.topDonation;
@@ -620,6 +624,12 @@
       case EVENT_TYPES.GOAL_UPDATE:
         state.goal = msg.payload || state.goal;
         bus.emit(EVENT_TYPES.GOAL_UPDATE, msg.payload);
+        break;
+      case EVENT_TYPES.HYPE_TRAIN_UPDATE:
+        // Пришёл поезд — состояние живёт на сервере; после `end` оно пустое,
+        // и виджет получает `null`, а не копию прошлого поезда.
+        state.hypeTrain = msg.payload || null;
+        bus.emit(EVENT_TYPES.HYPE_TRAIN_UPDATE, msg.payload);
         break;
       case EVENT_TYPES.DONATEX_AI_EVENT:
         // Ответ ИИ-персонажа DonateX — подписчику donatex-ai.

@@ -275,6 +275,8 @@
         case "wheel_start": return t("alert.wheelStart");
         case "wheel_winner": return t("alert.wheelWinner");
         case "reward": return t("alert.reward");
+        case "raid": return t("alert.raid");
+        case "hype_train": return t("alert.hypeTrain");
         default: return "";
       }
     }
@@ -282,6 +284,7 @@
     formatAmount(alert) {
       const { t, formatMoney, currencySymbol } = this.context;
       if (alert.kind === "cheer") return t("alert.cheerBits", { amount: alert.amount });
+      if (alert.kind === "raid") return t("alert.raidViewers", { viewers: alert.viewers || 0 });
       if (alert.kind === "donation") return `${formatMoney(alert.amount)} ${currencySymbol(alert.currency || "RUB")}`;
       if (alert.kind === "boosty_sub" || alert.kind === "boosty_resub") {
         return alert.amount ? `${formatMoney(alert.amount)} ${currencySymbol(alert.currency || "RUB")}` : "";
@@ -295,6 +298,7 @@
       const showAmount =
         alert.kind === "donation" ||
         alert.kind === "cheer" ||
+        alert.kind === "raid" ||
         ((alert.kind === "boosty_sub" || alert.kind === "boosty_resub") && Number(alert.amount) > 0);
 
       let icon = ICONS[alert.kind] || "";
@@ -311,6 +315,8 @@
         if (alert.isElimination) nameHtml = t("alert.eliminated", { name });
         else if (alert.isFinalWinner) nameHtml = t("alert.finalWinner", { name });
         else nameHtml = t("alert.winner", { name });
+      } else if (alert.kind === "hype_train") {
+        nameHtml = escapeHtml(t("alert.hypeTrainLevel", { level: alert.level || 1 }));
       } else if (alert.kind === "ai" || alert.kind === "donation" || alert.kind === "cheer") {
         if (alert.message) {
           messageHtml = `<span style="font-family:${FONT_BODY};color:${this.mutedColor};font-size:12px;line-height:1.35;overflow-wrap:anywhere;word-break:break-word;">«${escapeHtml(alert.message)}»</span>`;

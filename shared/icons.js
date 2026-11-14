@@ -34,9 +34,12 @@
     boosty_resub: `<svg viewBox="0 0 24 24" ${stroke}><path d="M12 2c3 2.5 4.5 6 4.5 9.5l-2 2V21h-5v-7.5l-2-2C7.5 8 9 4.5 12 2z"/><circle cx="12" cy="9" r="1.5"/><path d="M20 3v5M17.5 5.5H22.5"/></svg>`,
     reward: `<svg viewBox="0 0 24 24" ${stroke}><circle cx="12" cy="8" r="5"/><path d="M8.2 13 7 21l5-3 5 3-1.2-8"/></svg>`,
     ai: `<svg viewBox="0 0 24 24" ${stroke}><path d="M12 3l1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7L12 3z"/><path d="M5 15l.9 2.1L8 18l-2.1.9L5 21l-.9-2.1L2 18l2.1-.9L5 15z"/></svg>`,
+    raid: `<svg viewBox="0 0 24 24" ${stroke}><path d="M3 12h10M9 7l5 5-5 5"/><circle cx="17.5" cy="8" r="1.6"/><circle cx="19.5" cy="13" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/></svg>`,
+    hype_train: `<svg viewBox="0 0 24 24" ${stroke}><path d="M5 4h10a3 3 0 0 1 3 3v8H5z"/><path d="M5 11h13M5 15h13"/><circle cx="8" cy="18.5" r="1.5"/><circle cx="15" cy="18.5" r="1.5"/><path d="M3 7H1.5M3 11H1.5"/></svg>`,
     // widget-type icons for the editor library rail
     widgetAlerts: `<svg viewBox="0 0 24 24" ${stroke}><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/><circle cx="12" cy="12" r="3.4"/></svg>`,
     widgetGoal: `<svg viewBox="0 0 24 24" ${stroke}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>`,
+    widgetHypeTrain: `<svg viewBox="0 0 24 24" ${stroke}><path d="M3 6h9a2 2 0 0 1 2 2v7H3z"/><path d="M3 11h11M3 15h11"/><circle cx="6" cy="18.5" r="1.4"/><circle cx="11" cy="18.5" r="1.4"/><path d="M17 10l3 3-3 3M20 13h-2" stroke-width="1.6"/></svg>`,
     widgetChat: `<svg viewBox="0 0 24 24" ${stroke}><path d="M4 5h16v11H8l-4 4V5z"/></svg>`,
     widgetRecent: `<svg viewBox="0 0 24 24" ${stroke}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>`,
     widgetTicker: `<svg viewBox="0 0 24 24" ${stroke}><path d="M4 7h12M4 12h16M4 17h9"/><path d="M19 5l2 2-2 2"/></svg>`,

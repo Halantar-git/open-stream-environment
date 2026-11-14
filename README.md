@@ -335,8 +335,9 @@ Scopes: `moderator:read:followers`, `channel:read:subscriptions`, `bits:read`;
 `channel:read:redemptions` for the soundboard and point redemptions;
 `user:write:chat` for sending messages; `moderator:manage:banned_users` for bot
 timeouts and bans; `clips:edit` and `channel:manage:broadcast` for clips and
-markers; `channel:manage:redemptions` for reward management. After adding scopes,
-press “Connect Twitch” again to reissue the token.
+markers; `channel:manage:redemptions` for reward management; and
+`channel:read:hype_train` for Hype Train events (Affiliate/Partner channels
+only). After adding scopes, press “Connect Twitch” again to reissue the token.
 
 Channel emotes are fetched from Helix separately (anonymous chat does not show
 them). To render emotes of channels you are subscribed to, `user:read:emotes` is

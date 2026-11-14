@@ -844,7 +844,7 @@ pub fn notify_stream_alert(app: &tauri::AppHandle, alert: &Value) {
     let kind = alert.get("kind").and_then(Value::as_str).unwrap_or("");
     if !matches!(
         kind,
-        "follow" | "sub" | "gift_sub" | "cheer" | "donation" | "reward"
+        "follow" | "sub" | "gift_sub" | "cheer" | "donation" | "reward" | "raid"
     ) {
         return;
     }
@@ -975,6 +975,16 @@ fn format_stream_alert(alert: &Value, is_ru: bool) -> (String, String) {
                 parts.push(message);
             }
             body = parts.join(" · ");
+        }
+        "raid" => {
+            title = if is_ru { "Рейд" } else { "Raid" }.to_string();
+            let viewers = js_number_text(number(&["viewers"], 0.0));
+            let unit = if is_ru { "зрителей" } else { "viewers" };
+            body = if user.is_empty() {
+                format!("{viewers} {unit}")
+            } else {
+                format!("{user} · {viewers} {unit}")
+            };
         }
         _ => {}
     }

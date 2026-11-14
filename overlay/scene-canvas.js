@@ -204,6 +204,7 @@
     const classes = {
       alerts: OW.AlertsWidget,
       goal: OW.GoalWidget,
+      "hype-train": OW.HypeTrainWidget,
       chat: OW.ChatWidget,
       recent: OW.RecentWidget,
       "grimhex-recent": OW.RecentWidget3d,
@@ -352,6 +353,9 @@
       case EVENT_TYPES.STATE: {
         const payload = msg.payload || {};
         state.goal = payload.goal || state.goal;
+        // Поезд из снимка — как на оверлее: сцена после перезагрузки
+        // показывает текущий уровень без ожидания следующего вклада.
+        state.hypeTrain = payload.hypeTrain || null;
         state.recentEvents = payload.recentEvents || [];
         state.stats = payload.stats || state.stats;
         state.topDonation = payload.topDonation || state.topDonation;
@@ -435,6 +439,12 @@
       case EVENT_TYPES.GOAL_UPDATE:
         state.goal = msg.payload || state.goal;
         bus.emit(EVENT_TYPES.GOAL_UPDATE, msg.payload);
+        break;
+      case EVENT_TYPES.HYPE_TRAIN_UPDATE:
+        // Поезд есть и на сцене: состояние берётся из того же кадра, что и
+        // на оверлее, — после `end` оно становится `null`.
+        state.hypeTrain = msg.payload || null;
+        bus.emit(EVENT_TYPES.HYPE_TRAIN_UPDATE, msg.payload);
         break;
       case EVENT_TYPES.DONATEX_AI_EVENT:
         bus.emit(EVENT_TYPES.DONATEX_AI_EVENT, msg.payload);

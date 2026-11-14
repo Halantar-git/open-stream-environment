@@ -75,6 +75,8 @@
     wheel_start: "sudo apt install giveaway",
     wheel_winner: "sudo apt install giveaway --winner",
     ai: "sudo apt install ai-voice",
+    raid: "sudo apt install raid --incoming",
+    hype_train: "sudo apt install hype-train --boost",
   };
 
   class WidgetTerminalHoloAlert extends BaseWidget {
@@ -274,6 +276,8 @@
         case "wheel_start": return t("alert.wheelStart");
         case "wheel_winner": return t("alert.wheelWinner");
         case "reward": return t("alert.reward");
+        case "raid": return t("alert.raid");
+        case "hype_train": return t("alert.hypeTrain");
         default: return "";
       }
     }
@@ -314,6 +318,14 @@
           return { ok: true, text: t("alert.wheelStartMessage", { command: alert.command || "" }) };
         case "wheel_winner":
           return { ok: true, text: `${t("alert.wheelWinner")}: ${user}` };
+        case "raid":
+          return {
+            ok: true,
+            text: `${t("alert.raid")}: ${user} · ${t("alert.raidViewers", { viewers: alert.viewers || 0 })}`,
+          };
+        case "hype_train":
+          // Автора у поезда нет — строка ответа говорит только об уровне.
+          return { ok: true, text: t("alert.hypeTrainLevel", { level: alert.level || 1 }) };
         case "ai":
           return { ok: true, text: `${t("alert.ai")}: ${user}` };
         default:

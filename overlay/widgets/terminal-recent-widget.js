@@ -64,6 +64,7 @@
     reward: "[REWARD]",
     boosty_sub: "[BOOSTY]",
     boosty_resub: "[BOOSTY]",
+    raid: "[RAID]",
   };
 
   function eventKind(event) {

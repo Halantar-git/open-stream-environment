@@ -109,6 +109,7 @@ const SECTIONS = [
       { type: "p", key: "help.widgets.p11" },
       { type: "p", key: "help.widgets.p12" },
       { type: "p", key: "help.widgets.p13" },
+      { type: "p", key: "help.widgets.p14" },
     ],
   },
   {
@@ -208,6 +209,8 @@ const SECTIONS = [
       { type: "p", key: "help.twitch.p2" },
       { type: "p", key: "help.twitch.p3" },
       { type: "p", key: "help.twitch.p4" },
+      { type: "p", key: "help.twitch.p5" },
+      { type: "p", key: "help.twitch.p6" },
       { type: "steps", items: ["help.twitch.s1", "help.twitch.s2", "help.twitch.s3", "help.twitch.s4"] },
     ],
   },
