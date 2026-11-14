@@ -19,9 +19,19 @@
   Goal + Hype Train widget — одна панель на два события.
 
   Обычно это цель доната; когда Twitch запускает Hype Train, панель
-  переключается на поезд (уровень, шкала до следующего, таймер и лучший вклад)
-  и возвращается к цели, когда поезд заканчивается. Отдельное место на экране
-  под поезд не нужно, а зритель видит, что происходит прямо сейчас.
+  переключается на поезд (уровень, шкала до следующего, таймер) и возвращается
+  к цели, когда поезд заканчивается. Отдельное место на экране под поезд не
+  нужно, а зритель видит, что происходит прямо сейчас.
+
+  Дизайн панели не свой: комбо монтирует **цель темы** — ту же, что стоит
+  отдельным виджетом (`terminal-goal`, `grimhex-goal`, `cobra-goal`, …), — и
+  подменяет ей данные. Поэтому в Terminal это окно с ASCII-шкалой, в Grim HEX —
+  неоновые секторы, в Material You — градиентная пилюля, и так во всех темах.
+  Если у темы своей цели нет, берётся обычная `goal`.
+
+  Данные поезда отдаются цели как обычная цель: `current` — прогресс уровня,
+  `target` — порог уровня, а уровень и таймер дописываются в заголовок:
+  у оформления цели нет отдельных полей под них.
 
   Оба состояния приходят с сервера: цель — в снимке и `goal_update`, поезд — в
   снимке и `hype_train`. Поэтому перезагрузка источника в OBS посреди поезда
@@ -32,11 +42,7 @@
     typeof module !== "undefined" && module.exports
       ? require("./base-widget")
       : root.OSEWidgets && root.OSEWidgets.BaseWidget;
-  const GoalBar =
-    typeof module !== "undefined" && module.exports
-      ? require("./goal-bar")
-      : root.OSEWidgets && root.OSEWidgets.GoalBar;
-  const GoalHypeWidget = factory(BaseWidget, GoalBar);
+  const GoalHypeWidget = factory(BaseWidget);
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = GoalHypeWidget;
@@ -44,14 +50,8 @@
     root.OSEWidgets = root.OSEWidgets || {};
     root.OSEWidgets.GoalHypeWidget = GoalHypeWidget;
   }
-})(typeof window !== "undefined" ? window : globalThis, function (BaseWidget, GoalBar) {
+})(typeof window !== "undefined" ? window : globalThis, function (BaseWidget) {
   "use strict";
-
-  function percentOf(current, target) {
-    const limit = Number(target) || 0;
-    if (limit <= 0) return 0;
-    return Math.max(0, Math.min(100, Math.round((Number(current) || 0) / limit * 100)));
-  }
 
   // Остаток до сброса поезда: `expires_at` — ISO-время от Twitch.
   function timeLeft(expiresAt) {
@@ -61,33 +61,129 @@
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   }
 
+  // Цель каждой темы. Тема без своей цели получает обычный `goal`.
+  const THEME_GOALS = {
+    terminal: { global: "WidgetTerminalGoal", module: "./terminal-goal-widget" },
+    grimhex: { global: "WidgetGrimHexGoal", module: "./grimhex-goal-widget" },
+    nuclear: { global: "WidgetNuclearGoal", module: "./nuclear-goal-widget" },
+    "cobra-mk2": { global: "WidgetCobraGoal", module: "./cobra-goal-widget" },
+    "teso-seal": { global: "WidgetTesoGoal", module: "./teso-goal-widget" },
+    wardogs: { global: "WidgetWardogsGoal", module: "./wardogs-goal-widget" },
+    nebula: { global: "WidgetMd3Goal", module: "./md3-goal-widget" },
+    pixel: { global: "WidgetPixelGoal", module: "./pixel-goal-widget" },
+    retrowave: { global: "WidgetRetrowaveGoal", module: "./retrowave-goal-widget" },
+    sf: { global: "WidgetSfGoal", module: "./sf-goal-widget" },
+  };
+
+  // В Node (тесты) классы подтягиваются статически; в браузере они уже лежат
+  // в `OSEWidgets`, потому что скрипты виджетов грузятся до оверлея.
+  const NODE_GOAL_CLASSES =
+    typeof module !== "undefined" && module.exports
+      ? {
+          terminal: require("./terminal-goal-widget"),
+          grimhex: require("./grimhex-goal-widget"),
+          nuclear: require("./nuclear-goal-widget"),
+          "cobra-mk2": require("./cobra-goal-widget"),
+          "teso-seal": require("./teso-goal-widget"),
+          wardogs: require("./wardogs-goal-widget"),
+          nebula: require("./md3-goal-widget"),
+          pixel: require("./pixel-goal-widget"),
+          retrowave: require("./retrowave-goal-widget"),
+          sf: require("./sf-goal-widget"),
+          default: require("./goal-widget"),
+        }
+      : null;
+
   class GoalHypeWidget extends BaseWidget {
+    constructor(config, context) {
+      super(config, context);
+      this.theme = (context && (context.theme || context.activeThemeId)) || "";
+
+      this.host = null;
+      // Вложенная цель темы: она и есть оформление панели.
+      this.renderer = null;
+      // Состояние для неё: копия общего, где `goal` подменяется поездом.
+      this._rendererState = null;
+    }
+
     onMount() {
+      this._applyPerspective();
+
       this.host = document.createElement("div");
-      // Корпус цели: фон, рамка, радиус и вырез темы — из общего набора.
-      this.host.className = "widget-goal widget-goal-hype";
+      this.host.style.cssText = "position:absolute;inset:0;";
       this.element.appendChild(this.host);
 
-      this._applyPerspective();
-      this.timeEl = null;
+      this._rendererState = Object.assign({}, this.context.state, {
+        goal: (this.context.state && this.context.state.goal) || {},
+      });
+
+      const GoalClass = this._goalClass();
+      if (GoalClass) {
+        this.renderer = new GoalClass(
+          {
+            id: this.id ? `${this.id}-goal` : null,
+            type: "goal",
+            x: 0,
+            y: 0,
+            w: 100,
+            h: 100,
+            z: 0,
+            visible: true,
+            renderType: "2d",
+            config: this._rendererConfig(),
+          },
+          Object.assign({}, this.context, {
+            theme: this.theme,
+            activeThemeId: this.theme || this.context.activeThemeId,
+            state: this._rendererState,
+          }),
+        );
+        this.renderer.mount(this.host);
+      }
 
       const { EVENT_TYPES } = this.context;
       this.subscribe(EVENT_TYPES.GOAL_UPDATE, () => this.render());
       this.subscribe(EVENT_TYPES.HYPE_TRAIN_UPDATE, () => this.render());
       this.subscribe(EVENT_TYPES.LOCALES, () => this.render());
-      // Таймер поезда идёт сам: в остальное время панель показывает цель.
+      // Таймер в заголовке поезда идёт сам: событий в этот момент нет.
       this.every(() => this._tickTimer(), 1000);
+      this.render();
     }
 
     onUnmount() {
+      if (this.renderer) {
+        this.renderer.unmount();
+        this.renderer = null;
+      }
+      this._rendererState = null;
       this.host = null;
-      this.timeEl = null;
     }
 
     onUpdate(prev, next) {
       if (prev.perspective !== next.perspective || prev.perspectiveDirection !== next.perspectiveDirection) {
         this._applyPerspective();
       }
+      if (!this.renderer) return;
+      // Оформление и настройки живут во вложенной цели: передаём их ей, чтобы
+      // фон, проценты и терминальный вид менялись без пересоздания виджета.
+      this.renderer.update({ config: this._rendererConfig(next) });
+      this.render();
+    }
+
+    // Конфиг для цели темы. Наклон делает сам комбо: двумя наклонами панель
+    // висела бы под двойным углом.
+    _rendererConfig(config = this.config) {
+      return Object.assign({}, config, { perspective: 0 });
+    }
+
+    _goalClass() {
+      const entry = THEME_GOALS[this.theme];
+      if (NODE_GOAL_CLASSES) {
+        return (entry && NODE_GOAL_CLASSES[this.theme]) || NODE_GOAL_CLASSES.default;
+      }
+      const registry = typeof window !== "undefined" && window.OSEWidgets;
+      const themed = entry && registry && registry[entry.global];
+      return themed || (registry && registry.GoalWidget) || null;
     }
 
     // Наклон (0–100) и направление из инспектора — как у целей и лент.
@@ -113,89 +209,44 @@
       this._setTilt(`perspective(1200px) rotateY(${ry}deg) rotateX(${rx}deg)`);
     }
 
-    // Режим выбирает серверное состояние поезда: он же возвращает цель,
+    // Режим выбирает серверное состояние поезда: оно же возвращает цель,
     // когда Twitch присылает `end`.
     render() {
-      if (!this.host) return;
-      const train = this.context.state.hypeTrain;
-      if (train && train.active) this._renderTrain(train);
-      else this._renderGoal();
+      const state = this.context.state || {};
+      const train = state.hypeTrain;
+      const active = Boolean(train && train.active);
+      const goal = active ? this._trainAsGoal(train) : state.goal || {};
+      this._rendererState.goal = goal;
+
+      const renderer = this.renderer;
+      if (!renderer) return;
+      // Процент у поезда нужен всегда: по нему видно, сколько до уровня.
+      renderer.config.showPercentage = active ? true : !!this.config.showPercentage;
+      if (typeof renderer._updateDom === "function") renderer._updateDom();
+      else renderer.render();
     }
 
-    _renderGoal() {
-      const { t, state, escapeHtml, formatMoney, currencySymbol } = this.context;
-      const goal = (state && state.goal) || {};
-      const pct = percentOf(goal.current, goal.target);
-
-      this.host.classList.toggle("widget-goal--no-bg", this.config.showBackground === false);
-      this.host.innerHTML = `
-        <div class="widget-goal__row">
-          <span class="widget-goal__title">${escapeHtml(goal.title || t("preview.goalTitle"))}</span>
-          <span class="widget-goal__amounts"><b>${formatMoney(goal.current)}</b> / ${formatMoney(goal.target)} ${escapeHtml(currencySymbol(goal.currency))}</span>
-        </div>
-        ${this._barHtml(pct)}
-        ${this.config.showPercentage ? `<div class="widget-goal__percent">${pct}%</div>` : ""}`;
-      this.timeEl = null;
-    }
-
-    _renderTrain(train) {
-      const { t, escapeHtml, formatMoney } = this.context;
-      const pct = percentOf(train.progress, train.goal);
+    // Данные поезда в форме обычной цели: шкала — прогресс уровня, суммы —
+    // прогресс и порог. Уровень и таймер живут в заголовке.
+    _trainAsGoal(train) {
+      const { t } = this.context;
       const level = Number(train.level) || 1;
-      const title = this.config.title || t("hypeTrain.title");
-      const total = formatMoney(Number(train.total) || 0);
-      const goal = formatMoney(Number(train.goal) || 0);
-      const time = timeLeft(train.expiresAt);
-      const top = this.config.showTop === false ? null : this._topContribution(train);
-      const topHtml = top
-        ? `<div class="widget-hype__top">${escapeHtml(
-            t("hypeTrain.top", { user: top.user, value: formatMoney(top.value) }),
-          )}</div>`
-        : "";
-
-      this.host.classList.toggle("widget-goal--no-bg", this.config.showBackground === false);
-      this.host.innerHTML = `
-        <div class="widget-goal__row">
-          <span class="widget-goal__title">${escapeHtml(title)}</span>
-          <span class="widget-goal__amounts"><b>${escapeHtml(t("hypeTrain.level", { level }))}</b></span>
-        </div>
-        ${this._barHtml(pct)}
-        <div class="widget-goal__row widget-hype__meta">
-          <span class="widget-goal__amounts">${escapeHtml(t("hypeTrain.progress", { current: total, target: goal }))}</span>
-          <span class="widget-hype__timer" data-role="timer">${this.config.showTimer === false ? "" : escapeHtml(time)}</span>
-        </div>
-        ${topHtml}`;
-
-      this.timeEl = this.host.querySelector('[data-role="timer"]');
+      const time = this.config.showTimer === false ? "" : timeLeft(train.expiresAt);
+      let title = `${t("hypeTrain.title")} · ${t("hypeTrain.level", { level })}`;
+      if (time) title += ` · ${time}`;
+      return {
+        title,
+        current: Number(train.progress) || 0,
+        target: Number(train.goal) || 0,
+        currency: "",
+      };
     }
 
-    _barHtml(pct) {
-      // Та же шкала, что у основного goalbar: в теме Elite — сегментный
-      // отсчёт Cobra, во всех остальных — обычная линейная полоса.
-      return GoalBar.barHtml(pct, this.context.activeThemeId);
-    }
-
-    // Первый вклад по сумме: Twitch уже сортирует список, но берём по значению,
-    // чтобы порядок не зависел от версии события.
-    _topContribution(train) {
-      const list = Array.isArray(train && train.topContributions) ? train.topContributions : [];
-      let best = null;
-      for (const item of list) {
-        const value = Number(item && item.value) || 0;
-        if (!best || value > best.value) {
-          best = { user: String((item && item.user_name) || ""), value };
-        }
-      }
-      return best && best.user ? best : null;
-    }
-
-    // Таймер обновляется точечно: полная перерисовка каждую секунду мигала бы
-    // шкалой и заголовком.
     _tickTimer() {
-      if (!this.timeEl || this.config.showTimer === false) return;
+      if (this.config.showTimer === false) return;
       const train = this.context.state.hypeTrain;
       if (!train || !train.active) return;
-      this.timeEl.textContent = timeLeft(train.expiresAt);
+      this.render();
     }
   }
 

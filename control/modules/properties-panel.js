@@ -421,10 +421,9 @@ export function initPropertiesPanel({
         <div class="properties__toggle-row"><label>${t("properties.showPercent")}</label>${switchHtml("pShowPercent", !!config.showPercentage)}</div>
         <div class="properties__toggle-row"><label>${t("properties.showBackground")}</label>${switchHtml("pShowBackground", config.showBackground !== false)}</div>
         ${inst.type === "goal-hype"
-          ? `<div class="properties__toggle-row"><label>${t("properties.hypeTimer")}</label>${switchHtml("pHypeTimer", config.showTimer !== false)}</div>
-        <div class="properties__toggle-row"><label>${t("properties.hypeTop")}</label>${switchHtml("pHypeTop", config.showTop !== false)}</div>`
+          ? `<div class="properties__toggle-row"><label>${t("properties.hypeTimer")}</label>${switchHtml("pHypeTimer", config.showTimer !== false)}</div>`
           : ""}
-        ${inst.type === "terminal-goal" ? terminalLookHtml(config) : ""}
+        ${inst.type === "terminal-goal" || (inst.type === "goal-hype" && state.appearance.activeThemeId === "terminal") ? terminalLookHtml(config) : ""}
         ${inst.type === "goal" ? "" : `<div class="md-field"><label>${t("properties.perspective")}: <span id="pPerspectiveValue">${config.perspective || 0}</span></label><input type="range" id="pPerspective" min="0" max="100" step="1" value="${config.perspective || 0}"></div>
         <div class="md-field"><label>${t("properties.perspectiveDirection")}</label>
           <select id="pPerspectiveDirection">
@@ -1075,10 +1074,9 @@ export function initPropertiesPanel({
       wireSwitch(propertiesEl.querySelector("#pGoalSync"), (on) => send(EVENT_TYPES.CMD_SET_GOAL, { syncFromServices: on }));
       wireSwitch(propertiesEl.querySelector("#pShowPercent"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { showPercentage: on } } }));
       wireSwitch(propertiesEl.querySelector("#pShowBackground"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { showBackground: on } } }));
-      // У комбо поверх цели есть ещё поезд — его строки выключаются отдельно.
+      // У комбо поверх цели есть ещё поезд — его таймер выключается отдельно.
       if (inst.type === "goal-hype") {
         wireSwitch(propertiesEl.querySelector("#pHypeTimer"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { showTimer: on } } }));
-        wireSwitch(propertiesEl.querySelector("#pHypeTop"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { showTop: on } } }));
       }
       // CRT есть только у терминальной цели: у остальных тумблеров нет.
       wireTerminalLook(inst);

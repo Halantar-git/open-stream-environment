@@ -18,6 +18,9 @@
 const EventBus = require("../overlay/event-bus");
 const { EVENT_TYPES } = require("../shared/events");
 const GoalHypeWidget = require("../overlay/widgets/goal-hype-widget");
+const GoalWidget = require("../overlay/widgets/goal-widget");
+const TerminalGoal = require("../overlay/widgets/terminal-goal-widget");
+const GrimHexGoal = require("../overlay/widgets/grimhex-goal-widget");
 
 function makeEl(tag) {
   const classSet = new Set();
@@ -54,18 +57,14 @@ function makeEl(tag) {
     remove() {},
     addEventListener() {},
     removeEventListener() {},
-    querySelector(selector) {
-      this._queries = this._queries || {};
-      if (!this._queries[selector]) this._queries[selector] = makeEl("span");
-      return this._queries[selector];
-    },
   };
 }
 
-function makeContext(goal, train) {
+function makeContext(goal, train, theme = "elite") {
   return {
     bus: new EventBus(),
     EVENT_TYPES,
+    activeThemeId: theme,
     state: { goal, hypeTrain: train },
     escapeHtml: (value) => String(value),
     formatMoney: (value) => String(value),
@@ -101,9 +100,33 @@ function train(overrides = {}) {
     progress: 2500,
     goal: 5000,
     expiresAt: new Date(Date.now() + 65_000).toISOString(),
-    topContributions: [{ type: "bits", user_name: "fan", value: 1500 }],
+    topContributions: [],
     ...overrides,
   };
+}
+
+// Подставная цель: настоящие тематические виджеты рисуют canvas/SVG, а здесь
+// важно лишь то, какие данные им передаёт комбо.
+class FakeGoal {
+  static instances = [];
+
+  constructor(config, context) {
+    this.config = { ...config.config };
+    this.context = context;
+    this.updated = 0;
+    FakeGoal.instances.push(this);
+  }
+
+  mount() {}
+
+  update({ config }) {
+    this.updated += 1;
+    Object.assign(this.config, config);
+  }
+
+  render() {}
+
+  unmount() {}
 }
 
 let savedDocument;
@@ -115,6 +138,7 @@ beforeEach(() => {
     addEventListener() {},
     removeEventListener() {},
   };
+  FakeGoal.instances = [];
   jest.useFakeTimers();
   jest.setSystemTime(new Date("2026-01-01T00:00:00Z"));
 });
@@ -125,108 +149,80 @@ afterEach(() => {
 });
 
 describe("GoalHypeWidget", () => {
-  test("без поезда показывает цель", () => {
-    const widget = new GoalHypeWidget(item(), makeContext(GOAL, null));
+  test("выбирает цель темы: Terminal, Grim HEX и Material You", () => {
+    expect(new GoalHypeWidget(item(), makeContext(GOAL, null, "terminal"))._goalClass()).toBe(
+      TerminalGoal,
+    );
+    expect(new GoalHypeWidget(item(), makeContext(GOAL, null, "grimhex"))._goalClass()).toBe(
+      GrimHexGoal,
+    );
+    // Тема без своей цели — обычная панель с сегментной шкалой Elite.
+    expect(new GoalHypeWidget(item(), makeContext(GOAL, null, "elite"))._goalClass()).toBe(
+      GoalWidget,
+    );
+  });
+
+  test("без поезда отдаёт цели реальную цель", () => {
+    const widget = new GoalHypeWidget(item(), makeContext(GOAL, null, "elite"));
+    widget._goalClass = () => FakeGoal;
     widget.mount(makeEl("div"));
 
-    expect(widget.host.innerHTML).toContain("Новый ПК");
-    expect(widget.host.innerHTML).toContain("2500");
-    expect(widget.host.innerHTML).toContain("10000");
-    // 2500 из 10000 — четверть шкалы.
-    expect(widget.host.innerHTML).toContain("width:25%");
-    expect(widget.host.innerHTML).not.toContain("hypeTrain.title");
+    const goal = widget.renderer.context.state.goal;
+    expect(goal.title).toBe("Новый ПК");
+    expect(goal.current).toBe(2500);
+    expect(goal.target).toBe(10000);
     widget.unmount();
   });
 
-  test("на время поезда переключается на уровень и возвращается к цели", () => {
-    const context = makeContext(GOAL, null);
+  test("на время поезда подменяет данные цели и возвращает их обратно", () => {
+    const context = makeContext(GOAL, train(), "elite");
     const widget = new GoalHypeWidget(item(), context);
+    widget._goalClass = () => FakeGoal;
     widget.mount(makeEl("div"));
 
-    context.state.hypeTrain = train();
-    context.bus.emit(EVENT_TYPES.HYPE_TRAIN_UPDATE, context.state.hypeTrain);
+    const goal = widget.renderer.context.state.goal;
+    expect(goal.title).toContain("hypeTrain.title");
+    expect(goal.title).toContain("hypeTrain.level");
+    expect(goal.current).toBe(2500);
+    expect(goal.target).toBe(5000);
+    // У поезда процент нужен всегда, даже если у цели он выключен.
+    expect(widget.renderer.config.showPercentage).toBe(true);
 
-    expect(widget.host.innerHTML).toContain("hypeTrain.title");
-    expect(widget.host.innerHTML).toContain('"level":4');
-    expect(widget.host.innerHTML).toContain("width:50%");
-    expect(widget.host.innerHTML).toContain("1:05");
-    expect(widget.host.innerHTML).not.toContain("Новый ПК");
-
-    // Конец поезда — снова цель, без перезагрузки виджета.
+    // Конец поезда — снова цель, без пересоздания виджета.
     context.state.hypeTrain = { active: false, ended: true };
     context.bus.emit(EVENT_TYPES.HYPE_TRAIN_UPDATE, context.state.hypeTrain);
-    expect(widget.host.innerHTML).toContain("Новый ПК");
-    expect(widget.host.innerHTML).not.toContain("hypeTrain.title");
+    expect(widget.renderer.context.state.goal.title).toBe("Новый ПК");
     widget.unmount();
   });
 
-  test("цель обновляется по GOAL_UPDATE", () => {
-    const context = makeContext(GOAL, null);
-    const widget = new GoalHypeWidget(item(), context);
-    widget.mount(makeEl("div"));
+  test("таймер поезда дописывается в заголовок и выключается в инспекторе", () => {
+    const withTimer = new GoalHypeWidget(item(), makeContext(GOAL, train(), "elite"));
+    withTimer._goalClass = () => FakeGoal;
+    withTimer.mount(makeEl("div"));
+    expect(withTimer.renderer.context.state.goal.title).toContain("1:05");
 
-    context.state.goal = { title: "Ремонт", current: 5000, target: 5000, currency: "RUB" };
-    context.bus.emit(EVENT_TYPES.GOAL_UPDATE, context.state.goal);
-
-    expect(widget.host.innerHTML).toContain("Ремонт");
-    expect(widget.host.innerHTML).toContain("width:100%");
-    widget.unmount();
-  });
-
-  test("таймер и топ поезда выключаются в инспекторе", () => {
-    const widget = new GoalHypeWidget(
-      item({ showTimer: false, showTop: false, showBackground: false }),
-      makeContext(GOAL, train()),
+    const withoutTimer = new GoalHypeWidget(
+      item({ showTimer: false }),
+      makeContext(GOAL, train(), "elite"),
     );
-    widget.mount(makeEl("div"));
-
-    expect(widget.timeEl.textContent).toBe("");
-    expect(widget.host.innerHTML).not.toContain("hypeTrain.top");
-    expect(widget.host.classList.contains("widget-goal--no-bg")).toBe(true);
-    widget.unmount();
+    withoutTimer._goalClass = () => FakeGoal;
+    withoutTimer.mount(makeEl("div"));
+    expect(withoutTimer.renderer.context.state.goal.title).not.toContain("1:05");
+    withTimer.unmount();
+    withoutTimer.unmount();
   });
 
-  test("в теме Terminal полоска символьная и у цели, и у поезда", () => {
-    const context = makeContext(GOAL, train());
-    context.activeThemeId = "terminal";
-    const widget = new GoalHypeWidget(item(), context);
+  test("настройки уходят вложенной цели без второго наклона", () => {
+    const widget = new GoalHypeWidget(item({ perspective: 100 }), makeContext(GOAL, null, "elite"));
+    widget._goalClass = () => FakeGoal;
     widget.mount(makeEl("div"));
 
-    // Режим поезда — та же терминальная шкала, что у терминальной цели.
-    expect(widget.host.innerHTML).toContain("goal-bar__terminal");
-    expect(widget.host.innerHTML).toContain("░");
-    expect(widget.host.innerHTML).not.toContain("md-linear-progress");
+    expect(widget._tilt).toContain("rotateY(-15deg)");
+    expect(widget.renderer.config.perspective).toBe(0);
 
-    // Конец поезда возвращает цель и не меняет вид шкалы.
-    context.state.hypeTrain = { active: false, ended: true };
-    context.bus.emit(EVENT_TYPES.HYPE_TRAIN_UPDATE, context.state.hypeTrain);
-    expect(widget.host.innerHTML).toContain("Новый ПК");
-    expect(widget.host.innerHTML).toContain("goal-bar__terminal");
-    widget.unmount();
-  });
-
-  test("в теме Elite шкала сегментная, как у основного goalbar", () => {
-    const context = makeContext(GOAL, null);
-    context.activeThemeId = "elite";
-    const widget = new GoalHypeWidget(item(), context);
-    widget.mount(makeEl("div"));
-
-    expect(widget.host.innerHTML).toContain("widget-goal__segments");
-    expect(widget.host.innerHTML.match(/widget-goal__seg"/g)).toHaveLength(10);
-    expect(widget.host.innerHTML).not.toContain("md-linear-progress");
-    widget.unmount();
-  });
-
-  test("наклон разворачивается по направлению", () => {
-    const widget = new GoalHypeWidget(
-      item({ perspective: 100, perspectiveDirection: "right" }),
-      makeContext(GOAL, null),
-    );
-    widget.mount(makeEl("div"));
-
-    expect(widget._tilt).toContain("rotateY(15deg)");
-    widget.update({ config: { perspectiveDirection: "down" } });
-    expect(widget._tilt).toContain("rotateX(-15deg)");
+    widget.update({ config: { showBackground: false } });
+    expect(widget.renderer.config.showBackground).toBe(false);
+    expect(widget.renderer.updated).toBeGreaterThan(0);
     widget.unmount();
   });
 });

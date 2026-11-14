@@ -220,7 +220,6 @@
       defaultConfig: {
         showPercentage: false,
         showTimer: true,
-        showTop: true,
         perspective: 0,
         perspectiveDirection: "left",
       },

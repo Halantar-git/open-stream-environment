@@ -1,5 +1,5 @@
 {
-  "sourceHash": "1646497016351a80",
+  "sourceHash": "8382bc3b48247752",
   "widgetTypes": {
     "alerts": {
       "type": "alerts",
@@ -157,7 +157,6 @@
       "defaultConfig": {
         "showPercentage": false,
         "showTimer": true,
-        "showTop": true,
         "perspective": 0,
         "perspectiveDirection": "left"
       }

@@ -424,6 +424,21 @@ export function initCanvasEditor({
     return `<div class="widget-goal__segments">${cells}</div>`;
   }
 
+  // Цель каждой темы для превью комбо: в редакторе оно должно выглядеть так
+  // же, как в эфире, — то есть как цель этой темы.
+  const THEME_GOAL_PREVIEW = {
+    terminal: "terminal-goal",
+    grimhex: "grimhex-goal",
+    nuclear: "nuclear-goal",
+    "cobra-mk2": "cobra-goal",
+    "teso-seal": "teso-goal",
+    wardogs: "wardogs-goal",
+    nebula: "md3-goal",
+    pixel: "pixel-goal",
+    retrowave: "retrowave-goal",
+    sf: "sf-goal",
+  };
+
   function buildPreviewHtml(inst) {
     const config = inst.config || {};
     const previewType = effectiveType(inst);
@@ -505,24 +520,10 @@ export function initCanvasEditor({
         return transform ? `<div style="width:100%;height:100%;transform:${transform};transform-style:preserve-3d;">${preview}</div>` : preview;
       }
       case "goal-hype": {
-        // На канвасе показывается цель — это режим по умолчанию; поезд
-        // включается настоящим событием и проверяется кнопкой в отладке.
-        const pct = state.goal.target
-          ? Math.min(100, Math.round((state.goal.current / state.goal.target) * 100))
-          : 0;
-        const noBg = config.showBackground === false ? " widget-goal--no-bg" : "";
-        const preview = `<div class="widget-goal${noBg}">
-          <div class="widget-goal__row">
-            <span class="widget-goal__title">${escapeHtml(state.goal.title || t("preview.goalTitle"))}</span>
-            <span class="widget-goal__amounts"><b>${formatMoney(state.goal.current)}</b> / ${formatMoney(state.goal.target)} ${escapeHtml(currencySymbol(state.goal.currency))}</span>
-          </div>
-          ${goalBarPreview(pct)}
-          ${config.showPercentage && state.appearance.activeThemeId !== "terminal" ? `<div class="widget-goal__percent">${pct}%</div>` : ""}
-        </div>`;
-        const transform = perspectiveStyle(config);
-        return transform
-          ? `<div style="width:100%;height:100%;transform:${transform};transform-style:preserve-3d;">${preview}</div>`
-          : preview;
+        // В редакторе комбо показывает цель (поезд включается событием), а
+        // оформление берётся у цели темы — то же, что увидит зритель.
+        const goalType = THEME_GOAL_PREVIEW[state.appearance.activeThemeId] || "goal";
+        return buildPreviewHtml({ ...inst, type: goalType, config });
       }
       case "hype-train": {
         // Превью повторяет виджет: пример уровня, шкалы и таймера, чтобы
