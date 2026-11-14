@@ -242,7 +242,7 @@ describe("WidgetTerminalCube", () => {
 });
 
 describe("WidgetTerminalGoal", () => {
-  test("монтируется в терминальной панели и рисует ASCII-шкалу", () => {
+  test("монтируется в терминальной панели и рисует обычную шкалу", () => {
     const context = makeContext("terminal");
     const widget = new WidgetTerminalGoal(item("terminal-goal"), context);
     widget.mount(makeEl("div"));
@@ -250,14 +250,15 @@ describe("WidgetTerminalGoal", () => {
     expect(widget.windowEl).toBeTruthy();
     expect(widget.element.classList.contains("terminal-surface")).toBe(true);
     expect(widget.titleEl.textContent).toBe("Цель");
+    expect(widget.barEl.innerHTML).toContain("md-linear-progress");
+    expect(widget.barEl.innerHTML).toContain("width:50%");
     expect(widget.barEl.innerHTML).toContain("50%");
-    expect(widget.barEl.innerHTML).toContain("█");
     expect(widget.amountEl.innerHTML).toContain("50");
 
     context.state.goal = { title: "Новая", current: 75, target: 100, currency: "USD" };
     context.bus.emit(EVENT_TYPES.GOAL_UPDATE, context.state.goal);
     expect(widget.titleEl.textContent).toBe("Новая");
-    expect(widget.barEl.innerHTML).toContain("75%");
+    expect(widget.barEl.innerHTML).toContain("width:75%");
 
     widget.unmount();
   });
@@ -276,19 +277,6 @@ describe("WidgetTerminalGoal", () => {
     widget.unmount();
   });
 
-  test("CRT-шрифт пересчитывает шкалу", () => {
-    const widget = new WidgetTerminalGoal(item("terminal-goal"), makeContext("terminal"));
-    widget.mount(makeEl("div"));
-    widget._cellWidth = 7;
-    widget._signWidth = 7;
-
-    widget.update({ config: { crtFont: true } });
-    expect(widget.element.classList.contains("is-crt-font")).toBe(true);
-    // Ширина знакоместа у VT323 другая — замер сбрасывается.
-    expect(widget._cellWidth).toBe(0);
-    widget.unmount();
-  });
-
   test("нижней строки состояния нет, CRT-тумблер работает", () => {
     const widget = new WidgetTerminalGoal(item("terminal-goal"), makeContext("terminal"));
     widget.mount(makeEl("div"));
@@ -304,49 +292,19 @@ describe("WidgetTerminalGoal", () => {
     widget.unmount();
   });
 
+  test("CRT-шрифт переключает набор темы", () => {
+    const widget = new WidgetTerminalGoal(item("terminal-goal"), makeContext("terminal"));
+    widget.mount(makeEl("div"));
+
+    widget.update({ config: { crtFont: true } });
+    expect(widget.element.classList.contains("is-crt-font")).toBe(true);
+    widget.unmount();
+  });
+
   test("не инициализируется на чужой теме", () => {
     const widget = new WidgetTerminalGoal(item("terminal-goal"), makeContext("sf"));
     widget.mount(makeEl("div"));
     expect(widget.windowEl).toBeNull();
-    widget.unmount();
-  });
-
-  // Ширина виджета — единственное, что задаёт длину шкалы: панель шире — клеток
-  // больше. Раньше их всегда было ровно 24, и полоска тонула в широкой рамке.
-  function measurableDocument() {
-    const original = global.document.createElement;
-    global.document.createElement = (tag) => {
-      const el = original(tag);
-      // Шрифт-заглушка: каждое знакоместо шириной 8px.
-      el.getBoundingClientRect = () => ({ width: String(el.textContent || "").length * 8 });
-      return el;
-    };
-    return () => {
-      global.document.createElement = original;
-    };
-  }
-
-  test("шкала считается по ширине виджета", () => {
-    const restore = measurableDocument();
-    const widget = new WidgetTerminalGoal(item("terminal-goal"), makeContext("terminal"));
-    widget.mount(makeEl("div"));
-    restore();
-
-    // 320px по 8px — 40 знакомест; скобки и « [50%]» съедают восемь.
-    expect(widget.barEl.innerHTML.match(/[█░]/g)).toHaveLength(32);
-    expect(widget.barEl.innerHTML).toContain("50%");
-    widget.unmount();
-  });
-
-  test("на узкой панели шкала не вырождается в огрызок", () => {
-    const restore = measurableDocument();
-    const widget = new WidgetTerminalGoal(item("terminal-goal"), makeContext("terminal"));
-    widget.mount(makeEl("div"));
-    restore();
-
-    widget.barEl.clientWidth = 40;
-    widget.render();
-    expect(widget.barEl.innerHTML.match(/[█░]/g).length).toBeGreaterThanOrEqual(6);
     widget.unmount();
   });
 });

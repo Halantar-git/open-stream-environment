@@ -399,20 +399,8 @@ export function initCanvasEditor({
 
   // Шкала для превью на канвасе: та же, что у самих виджетов (`goal-bar.js`),
   // иначе карточка в редакторе показывала бы не то, что уходит в эфир.
-  function goalBarPreview(pct, showPercent = true) {
-    const theme = state.appearance.activeThemeId;
-    if (theme === "terminal") {
-      const tokens = state.appearance.tokens || {};
-      const prompt = tokens["--term-prompt"] || "#00ff66";
-      const muted = tokens["--md-on-surface-variant"] || "#8b949e";
-      const cells = 10;
-      const filled = Math.round((pct / 100) * cells);
-      const on = "█".repeat(filled);
-      const off = "░".repeat(cells - filled);
-      const percent = showPercent ? `<span style="color:${escapeAttr(muted)};"> [${Math.round(pct)}%]</span>` : "";
-      return `<div style="font-family:var(--font-mono);font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;"><span style="color:${escapeAttr(muted)};">[</span><span style="color:${escapeAttr(prompt)};">${on}</span><span style="color:${escapeAttr(muted)};">${off}]</span>${percent}</div>`;
-    }
-    if (theme !== "elite") {
+  function goalBarPreview(pct) {
+    if (state.appearance.activeThemeId !== "elite") {
       return `<div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>`;
     }
     let cells = "";
@@ -462,7 +450,7 @@ export function initCanvasEditor({
         const noBg = config.showBackground === false ? " widget-goal--no-bg" : "";
 
         // Elite (2D) previews the Cobra-style 10-segment readout.
-        const barHtml = goalBarPreview(pct, !!config.showPercentage);
+        const barHtml = goalBarPreview(pct);
 
         return `<div class="widget-goal${noBg}">
           <div class="widget-goal__row">
@@ -470,7 +458,7 @@ export function initCanvasEditor({
             <span class="widget-goal__amounts"><b>${formatMoney(state.goal.current)}</b> / ${formatMoney(state.goal.target)} ${escapeHtml(currencySymbol(state.goal.currency))}</span>
           </div>
           ${barHtml}
-          ${config.showPercentage && state.appearance.activeThemeId !== "terminal" ? `<div class="widget-goal__percent">${pct}%</div>` : ""}
+          ${config.showPercentage ? `<div class="widget-goal__percent">${pct}%</div>` : ""}
         </div>`;
       }
       case "chat": {
@@ -1628,18 +1616,13 @@ export function initCanvasEditor({
         const prompt = tokens["--term-prompt"] || "#00ff66";
         const accent = tokens["--term-accent"] || "#58a6ff";
         const muted = tokens["--md-on-surface-variant"] || "#8b949e";
-        const filled = Math.round((pct / 100) * 24);
-        const on = "█".repeat(filled);
-        const off = "░".repeat(24 - filled);
         const tab = `<div style="display:flex;align-items:center;gap:4px;padding:2px 6px;border-bottom:1px solid ${escapeAttr(accent)};background:rgba(88, 166, 255, 0.1);color:${escapeAttr(accent)};font-family:var(--font-mono);font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span style="color:${escapeAttr(prompt)};">root@ose-goal:~#</span><span style="color:${escapeAttr(muted)};">${escapeHtml(state.goal.title || "")}</span><span style="margin-left:auto;color:${escapeAttr(muted)};opacity:0.85;">[−][□][×]</span></div>`;
-        const status = `<div style="display:flex;align-items:center;gap:5px;padding:1px 6px;border-top:1px solid #21262d;background:rgba(0,255,102,0.04);color:${escapeAttr(muted)};font-family:var(--font-mono);font-size:9px;line-height:1.4;"><span style="color:${escapeAttr(prompt)};">[ONLINE]</span><span>goal</span><span>utf-8</span><span style="margin-left:auto;">12:00</span></div>`;
         return `<div style="position:relative;height:100%;box-sizing:border-box;background:${escapeAttr(bg)};border:${escapeAttr(border)};border-radius:6px;box-shadow:${escapeAttr(glow)};display:flex;flex-direction:column;overflow:hidden;">
           ${tab}
-          <div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 6px;">
-            <div style="font-family:var(--font-mono);font-size:12px;white-space:nowrap;overflow:hidden;color:${escapeAttr(muted)};">[<span style="color:${escapeAttr(prompt)};">${on}</span>${off}] <span style="color:${escapeAttr(prompt)};">[${pct}%]</span></div>
+          <div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:4px 6px;">
+            <div style="display:flex;align-items:center;gap:6px;"><div style="flex:1;min-width:0;height:4px;background:rgba(255,255,255,0.12);border-radius:2px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:${escapeAttr(prompt)};"></div></div><span style="font-family:var(--font-mono);font-size:11px;color:${escapeAttr(muted)};">${pct}%</span></div>
             <div style="font-family:var(--font-mono);font-size:11px;color:${escapeAttr(muted)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${formatMoney(state.goal.current)} / ${formatMoney(state.goal.target)}</div>
           </div>
-          ${status}
         </div>`;
       }
       case "terminal-chat": {

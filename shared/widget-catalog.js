@@ -1250,7 +1250,7 @@
     "terminal-goal": {
       type: "terminal-goal",
       label: "Цель Terminal",
-      description: "Донат-цель как ASCII-шкала в окне терминала (только для темы Terminal)",
+      description: "Донат-цель в окне терминала (только для темы Terminal)",
       icon: "widgetTerminalGoal",
       services: ["donationAlerts", "youtube"],
       dimension: "3d",
