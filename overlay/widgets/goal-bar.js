@@ -37,8 +37,31 @@
 
   const SEGMENTS = 10;
 
+  // Клеток в терминальной шкале. Как и у `terminal-goal`, считаем их по ширине
+  // символа: здесь ширины панели нет, поэтому берём короткий ряд, который
+  // влезает и в узкий виджет.
+  const TERM_CELLS = 10;
+
+  /// Шкала терминальной темы: `[████░░] [38%]` — как у `terminal-goal`.
+  function terminalHtml(pct, showPercent) {
+    const filled = Math.round((pct / 100) * TERM_CELLS);
+    const on = "█".repeat(filled);
+    const off = "░".repeat(TERM_CELLS - filled);
+    const percent = showPercent ? `<span style="color:var(--md-on-surface-variant);"> [${Math.round(pct)}%]</span>` : "";
+    return (
+      `<div class="goal-bar__terminal" style="font-family:var(--font-mono);font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;">` +
+      `<span style="color:var(--md-on-surface-variant);">[</span>` +
+      `<span style="color:var(--term-prompt);">${on}</span>` +
+      `<span style="color:var(--md-on-surface-variant);">${off}</span>` +
+      `<span style="color:var(--md-on-surface-variant);">]</span>` +
+      `${percent}` +
+      `</div>`
+    );
+  }
+
   /// Разметка шкалы для процента заполнения (0–100).
-  function barHtml(pct, themeId) {
+  function barHtml(pct, themeId, showPercent = true) {
+    if (themeId === "terminal") return terminalHtml(pct, showPercent);
     if (themeId !== "elite") {
       return `<div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>`;
     }

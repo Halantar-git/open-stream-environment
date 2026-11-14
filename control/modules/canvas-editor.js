@@ -397,6 +397,33 @@ export function initCanvasEditor({
     return `<div class="snow" style="position:relative;width:100%;height:100%;pointer-events:none;">${flakes}</div>`;
   }
 
+  // Шкала для превью на канвасе: та же, что у самих виджетов (`goal-bar.js`),
+  // иначе карточка в редакторе показывала бы не то, что уходит в эфир.
+  function goalBarPreview(pct, showPercent = true) {
+    const theme = state.appearance.activeThemeId;
+    if (theme === "terminal") {
+      const tokens = state.appearance.tokens || {};
+      const prompt = tokens["--term-prompt"] || "#00ff66";
+      const muted = tokens["--md-on-surface-variant"] || "#8b949e";
+      const cells = 10;
+      const filled = Math.round((pct / 100) * cells);
+      const on = "█".repeat(filled);
+      const off = "░".repeat(cells - filled);
+      const percent = showPercent ? `<span style="color:${escapeAttr(muted)};"> [${Math.round(pct)}%]</span>` : "";
+      return `<div style="font-family:var(--font-mono);font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;"><span style="color:${escapeAttr(muted)};">[</span><span style="color:${escapeAttr(prompt)};">${on}</span><span style="color:${escapeAttr(muted)};">${off}]</span>${percent}</div>`;
+    }
+    if (theme !== "elite") {
+      return `<div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>`;
+    }
+    let cells = "";
+    for (let i = 0; i < 10; i += 1) {
+      const segStart = (i * 100) / 10;
+      const fill = Math.max(0, Math.min(1, (pct - segStart) / 10));
+      cells += `<div class="widget-goal__seg"><div class="widget-goal__seg-fill" style="width:${Math.round(fill * 100)}%"></div></div>`;
+    }
+    return `<div class="widget-goal__segments">${cells}</div>`;
+  }
+
   function buildPreviewHtml(inst) {
     const config = inst.config || {};
     const previewType = effectiveType(inst);
@@ -409,16 +436,7 @@ export function initCanvasEditor({
         const noBg = config.showBackground === false ? " widget-goal--no-bg" : "";
 
         // Elite (2D) previews the Cobra-style 10-segment readout.
-        let barHtml = `<div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>`;
-        if (state.appearance.activeThemeId === "elite") {
-          let cells = "";
-          for (let i = 0; i < 10; i++) {
-            const segStart = (i * 100) / 10;
-            const fill = Math.max(0, Math.min(1, (pct - segStart) / 10));
-            cells += `<div class="widget-goal__seg"><div class="widget-goal__seg-fill" style="width:${Math.round(fill * 100)}%"></div></div>`;
-          }
-          barHtml = `<div class="widget-goal__segments">${cells}</div>`;
-        }
+        const barHtml = goalBarPreview(pct, !!config.showPercentage);
 
         return `<div class="widget-goal${noBg}">
           <div class="widget-goal__row">
@@ -426,7 +444,7 @@ export function initCanvasEditor({
             <span class="widget-goal__amounts"><b>${formatMoney(state.goal.current)}</b> / ${formatMoney(state.goal.target)} ${escapeHtml(currencySymbol(state.goal.currency))}</span>
           </div>
           ${barHtml}
-          ${config.showPercentage ? `<div class="widget-goal__percent">${pct}%</div>` : ""}
+          ${config.showPercentage && state.appearance.activeThemeId !== "terminal" ? `<div class="widget-goal__percent">${pct}%</div>` : ""}
         </div>`;
       }
       case "chat": {
@@ -498,8 +516,8 @@ export function initCanvasEditor({
             <span class="widget-goal__title">${escapeHtml(state.goal.title || t("preview.goalTitle"))}</span>
             <span class="widget-goal__amounts"><b>${formatMoney(state.goal.current)}</b> / ${formatMoney(state.goal.target)} ${escapeHtml(currencySymbol(state.goal.currency))}</span>
           </div>
-          <div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>
-          ${config.showPercentage ? `<div class="widget-goal__percent">${pct}%</div>` : ""}
+          ${goalBarPreview(pct)}
+          ${config.showPercentage && state.appearance.activeThemeId !== "terminal" ? `<div class="widget-goal__percent">${pct}%</div>` : ""}
         </div>`;
         const transform = perspectiveStyle(config);
         return transform
@@ -520,7 +538,7 @@ export function initCanvasEditor({
               )}</div>`;
         const preview = `<div class="widget-goal widget-hype${noBg}">
           <div class="widget-goal__row"><span class="widget-goal__title">${escapeHtml(t("hypeTrain.title"))}</span><span class="widget-goal__amounts"><b>${escapeHtml(t("hypeTrain.level", { level: 3 }))}</b></span></div>
-          <div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:46%"></div></div>
+          ${goalBarPreview(46)}
           <div class="widget-goal__row widget-hype__meta"><span class="widget-goal__amounts">${escapeHtml(
             t("hypeTrain.progress", { current: formatMoney(2300), target: formatMoney(5000) }),
           )}</span>${timer}</div>

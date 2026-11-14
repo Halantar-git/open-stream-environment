@@ -186,6 +186,25 @@ describe("GoalHypeWidget", () => {
     widget.unmount();
   });
 
+  test("в теме Terminal полоска символьная и у цели, и у поезда", () => {
+    const context = makeContext(GOAL, train());
+    context.activeThemeId = "terminal";
+    const widget = new GoalHypeWidget(item(), context);
+    widget.mount(makeEl("div"));
+
+    // Режим поезда — та же терминальная шкала, что у терминальной цели.
+    expect(widget.host.innerHTML).toContain("goal-bar__terminal");
+    expect(widget.host.innerHTML).toContain("░");
+    expect(widget.host.innerHTML).not.toContain("md-linear-progress");
+
+    // Конец поезда возвращает цель и не меняет вид шкалы.
+    context.state.hypeTrain = { active: false, ended: true };
+    context.bus.emit(EVENT_TYPES.HYPE_TRAIN_UPDATE, context.state.hypeTrain);
+    expect(widget.host.innerHTML).toContain("Новый ПК");
+    expect(widget.host.innerHTML).toContain("goal-bar__terminal");
+    widget.unmount();
+  });
+
   test("в теме Elite шкала сегментная, как у основного goalbar", () => {
     const context = makeContext(GOAL, null);
     context.activeThemeId = "elite";

@@ -62,14 +62,14 @@
           <span class="widget-goal__amounts"><b>${formatMoney(goal.current)}</b> / ${formatMoney(goal.target)} ${escapeHtml(currencySymbol(goal.currency))}</span>
         </div>
         ${this._barHtml(pct)}
-        ${this.config.showPercentage ? `<div class="widget-goal__percent">${pct}%</div>` : ""}`;
+        ${this.config.showPercentage && this.context.activeThemeId !== "terminal" ? `<div class="widget-goal__percent">${pct}%</div>` : ""}`;
     }
 
     _barHtml(pct) {
       // The Elite (2D) theme uses the Cobra-style 10-segment readout; every
       // other theme keeps the standard linear progress bar. Шкала общая с
       // Hype Train и комбо-виджетом — см. `goal-bar.js`.
-      return GoalBar.barHtml(pct, this.context.activeThemeId);
+      return GoalBar.barHtml(pct, this.context.activeThemeId, !!this.config.showPercentage);
     }
   }
 

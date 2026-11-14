@@ -185,6 +185,19 @@ describe("HypeTrainWidget", () => {
     widget.unmount();
   });
 
+  test("в теме Terminal полоска символьная, как у терминальной цели", () => {
+    const context = makeContext(activeTrain());
+    context.activeThemeId = "terminal";
+    const widget = new HypeTrainWidget(item(), context);
+    widget.mount(makeEl("div"));
+
+    expect(widget.host.innerHTML).toContain("goal-bar__terminal");
+    expect(widget.host.innerHTML).toContain("█");
+    expect(widget.host.innerHTML).toContain("░");
+    expect(widget.host.innerHTML).not.toContain("md-linear-progress");
+    widget.unmount();
+  });
+
   test("в теме Elite полоска сегментная, как у goalbar", () => {
     const context = makeContext(activeTrain());
     context.activeThemeId = "elite";

@@ -172,6 +172,20 @@ describe("overlay widgets", () => {
     expect(w.host.innerHTML).toContain("50%");
   });
 
+  test("GoalWidget в теме Terminal рисует символьную шкалу, как terminal-goal", () => {
+    const ctx = makeContext({ activeThemeId: "terminal" });
+    ctx.state.goal = { title: "Goal", current: 30, target: 100, currency: "RUB" };
+    const { w } = mountWidget(GoalWidget, ctx, { config: { showPercentage: true } });
+
+    expect(w.host.innerHTML).toContain("goal-bar__terminal");
+    expect(w.host.innerHTML).toContain("█");
+    expect(w.host.innerHTML).toContain("░");
+    // Процент живёт в шкале, второго блока под ней нет.
+    expect(w.host.innerHTML).toContain("[30%]");
+    expect(w.host.innerHTML).not.toContain("widget-goal__percent");
+    expect(w.host.innerHTML).not.toContain("md-linear-progress");
+  });
+
   test("ChatWidget добавляет и тримит сообщения", () => {
     const ctx = makeContext();
     const { w } = mountWidget(ChatWidget, ctx, { type: "chat", config: { maxMessages: 2 } });
