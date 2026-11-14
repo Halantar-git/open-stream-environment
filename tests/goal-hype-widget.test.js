@@ -194,6 +194,30 @@ describe("GoalHypeWidget", () => {
     expect(widget._goalClass()).toBe(TerminalGoal);
   });
 
+  test("жёсткий context.theme не перебивает активную тему", () => {
+    // В оверлее у виджетов без своей темы `context.theme` — общий fallback
+    // «nebula»; тему раскладки задаёт только activeThemeId.
+    const context = makeContext(GOAL, null, "terminal");
+    context.theme = "nebula";
+    const widget = new GoalHypeWidget(item(), context);
+    expect(widget._goalClass()).toBe(TerminalGoal);
+  });
+
+  test("пересобирает цель при смене темы", () => {
+    const context = makeContext(GOAL, null, "terminal");
+    const widget = new GoalHypeWidget(item(), context);
+    widget._goalClass = () => FakeGoal;
+    widget.mount(makeEl("div"));
+    expect(widget.renderer.context.theme).toBe("terminal");
+
+    context.activeThemeId = "grimhex";
+    widget.update({});
+
+    expect(widget.renderer.context.theme).toBe("grimhex");
+    expect(widget._activeGoalType).toBe("grimhex-goal");
+    widget.unmount();
+  });
+
   test("без поезда отдаёт цели реальную цель", () => {
     const widget = new GoalHypeWidget(item(), makeContext(GOAL, null, "elite"));
     widget._goalClass = () => FakeGoal;

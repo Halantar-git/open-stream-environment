@@ -120,13 +120,16 @@
   class GoalHypeWidget extends BaseWidget {
     constructor(config, context) {
       super(config, context);
-      this.theme = (context && (context.theme || context.activeThemeId)) || "";
+      this.theme = this._activeTheme();
 
       this.host = null;
       // Вложенная цель темы: она и есть оформление панели.
       this.renderer = null;
       // Состояние для неё: копия общего, где `goal` подменяется поездом.
       this._rendererState = null;
+      // Тема и тип цели, под которые построен текущий рендерер: по ним
+      // понимаем, что тему сменили и панель надо собрать заново.
+      this._activeGoalType = null;
     }
 
     onMount() {
@@ -136,38 +139,7 @@
       this.host.style.cssText = "position:absolute;inset:0;";
       this.element.appendChild(this.host);
 
-      this._rendererState = Object.assign({}, this.context.state, {
-        goal: (this.context.state && this.context.state.goal) || {},
-      });
-
-      const GoalClass = this._goalClass();
-      if (GoalClass) {
-        const goalType = this._goalType();
-        // Цель темы проверяет своё семейство (`this.theme !== "grimhex"`):
-        // в 3D-наборе цель может быть из другой темы, поэтому даём ей именно
-        // её тему, а не активную тему раскладки.
-        const goalTheme = (GOAL_TYPES[goalType] && GOAL_TYPES[goalType].theme) || this.theme;
-        this.renderer = new GoalClass(
-          {
-            id: this.id ? `${this.id}-goal` : null,
-            type: "goal",
-            x: 0,
-            y: 0,
-            w: 100,
-            h: 100,
-            z: 0,
-            visible: true,
-            renderType: "2d",
-            config: this._rendererConfig(),
-          },
-          Object.assign({}, this.context, {
-            theme: goalTheme,
-            activeThemeId: this.theme || this.context.activeThemeId,
-            state: this._rendererState,
-          }),
-        );
-        this.renderer.mount(this.host);
-      }
+      this._buildRenderer();
 
       const { EVENT_TYPES } = this.context;
       this.subscribe(EVENT_TYPES.GOAL_UPDATE, () => this.render());
@@ -184,12 +156,20 @@
         this.renderer = null;
       }
       this._rendererState = null;
+      this._activeGoalType = null;
       this.host = null;
     }
 
     onUpdate(prev, next) {
       if (prev.perspective !== next.perspective || prev.perspectiveDirection !== next.perspectiveDirection) {
         this._applyPerspective();
+      }
+      // Смена темы приходит сюда же (менеджер обновляет все виджеты): цель
+      // другой темы — другой класс, поэтому панель собирается заново.
+      if (this._activeTheme() !== this.theme || this._goalType() !== this._activeGoalType) {
+        this._remountRenderer();
+        this.render();
+        return;
       }
       if (!this.renderer) return;
       // Оформление и настройки живут во вложенной цели: передаём их ей, чтобы
@@ -198,10 +178,63 @@
       this.render();
     }
 
+    _buildRenderer() {
+      this._rendererState = Object.assign({}, this.context.state, {
+        goal: (this.context.state && this.context.state.goal) || {},
+      });
+      this.theme = this._activeTheme();
+      this._activeGoalType = this._goalType();
+
+      const GoalClass = this._goalClass();
+      if (!GoalClass || !this.host) return;
+      // Цель темы проверяет своё семейство (`this.theme !== "grimhex"`):
+      // в 3D-наборе цель может быть из другой темы, поэтому даём ей именно
+      // её тему, а не активную тему раскладки.
+      const goalTheme =
+        (GOAL_TYPES[this._activeGoalType] && GOAL_TYPES[this._activeGoalType].theme) || this.theme;
+      this.renderer = new GoalClass(
+        {
+          id: this.id ? `${this.id}-goal` : null,
+          type: "goal",
+          x: 0,
+          y: 0,
+          w: 100,
+          h: 100,
+          z: 0,
+          visible: true,
+          renderType: "2d",
+          config: this._rendererConfig(),
+        },
+        Object.assign({}, this.context, {
+          theme: goalTheme,
+          activeThemeId: this.theme,
+          state: this._rendererState,
+        }),
+      );
+      this.renderer.mount(this.host);
+    }
+
+    _remountRenderer() {
+      if (this.renderer) {
+        this.renderer.unmount();
+        this.renderer = null;
+      }
+      if (!this.host) return;
+      this.host.innerHTML = "";
+      this._buildRenderer();
+    }
+
     // Конфиг для цели темы. Наклон делает сам комбо: двумя наклонами панель
     // висела бы под двойным углом.
     _rendererConfig(config = this.config) {
       return Object.assign({}, config, { perspective: 0 });
+    }
+
+    // Активная тема раскладки. `context.theme` у виджета без своей темы — это
+    // не тема, а общий fallback («nebula»), поэтому он идёт вторым.
+    _activeTheme() {
+      const context = this.context || {};
+      return context.activeThemeId || context.theme || "";
     }
 
     _goalClass() {
@@ -223,7 +256,7 @@
         );
         if (fromSet) return fromSet;
       }
-      return THEME_GOAL_TYPES[this.theme] || "goal";
+      return THEME_GOAL_TYPES[this._activeTheme()] || "goal";
     }
 
     // Наклон (0–100) и направление из инспектора — как у целей и лент.
