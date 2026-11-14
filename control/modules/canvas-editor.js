@@ -498,7 +498,7 @@ export function initCanvasEditor({
             : `<div class="widget-hype__top">${escapeHtml(
                 t("hypeTrain.top", { user: "star_gazer", value: formatMoney(1500) }),
               )}</div>`;
-        return `<div class="widget-goal widget-hype${noBg}">
+        const preview = `<div class="widget-goal widget-hype${noBg}">
           <div class="widget-goal__row"><span class="widget-goal__title">${escapeHtml(t("hypeTrain.title"))}</span><span class="widget-goal__amounts"><b>${escapeHtml(t("hypeTrain.level", { level: 3 }))}</b></span></div>
           <div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:46%"></div></div>
           <div class="widget-goal__row widget-hype__meta"><span class="widget-goal__amounts">${escapeHtml(
@@ -506,6 +506,10 @@ export function initCanvasEditor({
           )}</span>${timer}</div>
           ${top}
         </div>`;
+        const transform = perspectiveStyle(config);
+        return transform
+          ? `<div style="width:100%;height:100%;transform:${transform};transform-style:preserve-3d;">${preview}</div>`
+          : preview;
       }
       case "alerts":
         return `<div class="widget-alerts-host"><div class="widget-alert" data-kind="follow">

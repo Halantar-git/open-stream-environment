@@ -1,5 +1,5 @@
 {
-  "sourceHash": "fc7ddb710f0d6b00",
+  "sourceHash": "c446ce6b3af90962",
   "widgetTypes": {
     "alerts": {
       "type": "alerts",
@@ -154,7 +154,9 @@
       "minH": 5,
       "defaultConfig": {
         "showTimer": true,
-        "showTop": true
+        "showTop": true,
+        "perspective": 0,
+        "perspectiveDirection": "left"
       }
     },
     "chat": {

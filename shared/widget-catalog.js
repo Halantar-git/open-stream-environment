@@ -217,7 +217,7 @@
       defaultGeometry: { x: 3, y: 76, w: 30, h: 8 },
       minW: 16,
       minH: 5,
-      defaultConfig: { showTimer: true, showTop: true },
+      defaultConfig: { showTimer: true, showTop: true, perspective: 0, perspectiveDirection: "left" },
     },
     chat: {
       type: "chat",

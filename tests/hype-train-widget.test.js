@@ -184,4 +184,29 @@ describe("HypeTrainWidget", () => {
     expect(widget.host.innerHTML).toContain("width:100%");
     widget.unmount();
   });
+
+  test("наклон разворачивается по выбранному направлению", () => {
+    const widget = new HypeTrainWidget(
+      item({ perspective: 100, perspectiveDirection: "right" }),
+      makeContext(activeTrain()),
+    );
+    widget.mount(makeEl("div"));
+
+    expect(widget._tilt).toContain("rotateY(15deg)");
+    expect(widget._tilt).toContain("rotateX(3deg)");
+
+    // Смена направления в инспекторе переставляет наклон без пересборки.
+    widget.update({ config: { perspectiveDirection: "up" } });
+    expect(widget._tilt).toContain("rotateY(0deg)");
+    expect(widget._tilt).toContain("rotateX(15deg)");
+    widget.unmount();
+  });
+
+  test("без перспективы наклона нет", () => {
+    const widget = new HypeTrainWidget(item({ perspective: 0 }), makeContext(activeTrain()));
+    widget.mount(makeEl("div"));
+
+    expect(widget.element.style.transform).toBe("");
+    widget.unmount();
+  });
 });

@@ -67,6 +67,8 @@
       this.host.className = "widget-goal widget-hype";
       this.element.appendChild(this.host);
 
+      this._applyPerspective();
+
       this.timeEl = null;
 
       const { EVENT_TYPES } = this.context;
@@ -79,6 +81,37 @@
     onUnmount() {
       this.host = null;
       this.timeEl = null;
+    }
+
+    onUpdate(prev, next) {
+      if (prev.perspective !== next.perspective || prev.perspectiveDirection !== next.perspectiveDirection) {
+        this._applyPerspective();
+      }
+    }
+
+    // Наклон (0–100) и его направление из инспектора — тот же приём, что у
+    // целей и лент: наклоняется сам элемент, содержимое остаётся в своих
+    // координатах, поэтому текст не растягивается вместе с перспективой.
+    _applyPerspective() {
+      const value = Math.max(0, Math.min(100, Number(this.config.perspective) || 0));
+      if (!value) {
+        this._setTilt("");
+        return;
+      }
+      const magnitude = value * 0.15; // 0 .. 15deg
+      const direction = this.config.perspectiveDirection || "left";
+      let ry = -magnitude;
+      let rx = magnitude * 0.2;
+      if (direction === "right") {
+        ry = magnitude;
+      } else if (direction === "up") {
+        ry = 0;
+        rx = magnitude;
+      } else if (direction === "down") {
+        ry = 0;
+        rx = -magnitude;
+      }
+      this._setTilt(`perspective(1200px) rotateY(${ry}deg) rotateX(${rx}deg)`);
     }
 
     render() {

@@ -434,7 +434,16 @@ export function initPropertiesPanel({
       extraHtml = `
         <div class="properties__toggle-row"><label>${t("properties.hypeTimer")}</label>${switchHtml("pHypeTimer", config.showTimer !== false)}</div>
         <div class="properties__toggle-row"><label>${t("properties.hypeTop")}</label>${switchHtml("pHypeTop", config.showTop !== false)}</div>
-        <div class="properties__toggle-row"><label>${t("properties.showBackground")}</label>${switchHtml("pShowBackground", config.showBackground !== false)}</div>`;
+        <div class="properties__toggle-row"><label>${t("properties.showBackground")}</label>${switchHtml("pShowBackground", config.showBackground !== false)}</div>
+        <div class="md-field"><label>${t("properties.perspective")}: <span id="pPerspectiveValue">${config.perspective || 0}</span></label><input type="range" id="pPerspective" min="0" max="100" step="1" value="${config.perspective || 0}"></div>
+        <div class="md-field"><label>${t("properties.perspectiveDirection")}</label>
+          <select id="pPerspectiveDirection">
+            <option value="left" ${(config.perspectiveDirection || "left") === "left" ? "selected" : ""}>${t("properties.perspectiveLeft")}</option>
+            <option value="right" ${config.perspectiveDirection === "right" ? "selected" : ""}>${t("properties.perspectiveRight")}</option>
+            <option value="up" ${config.perspectiveDirection === "up" ? "selected" : ""}>${t("properties.perspectiveUp")}</option>
+            <option value="down" ${config.perspectiveDirection === "down" ? "selected" : ""}>${t("properties.perspectiveDown")}</option>
+          </select>
+        </div>`;
     } else if (inst.type === "chat") {
       extraHtml = `
         <div class="md-field"><label>${t("properties.maxMessages")}</label><input type="number" id="pMaxMessages" min="1" max="20" value="${config.maxMessages || 8}"></div>`;
@@ -1083,6 +1092,13 @@ export function initPropertiesPanel({
       wireSwitch(propertiesEl.querySelector("#pHypeTimer"), (on) => patchHype({ showTimer: on }));
       wireSwitch(propertiesEl.querySelector("#pHypeTop"), (on) => patchHype({ showTop: on }));
       wireSwitch(propertiesEl.querySelector("#pShowBackground"), (on) => patchHype({ showBackground: on }));
+      propertiesEl.querySelector("#pPerspective").addEventListener("input", (e) => {
+        const value = Number(e.target.value);
+        const label = propertiesEl.querySelector("#pPerspectiveValue");
+        if (label) label.textContent = String(value);
+        patchHype({ perspective: value });
+      });
+      propertiesEl.querySelector("#pPerspectiveDirection").addEventListener("change", (e) => patchHype({ perspectiveDirection: e.target.value }));
     } else if (inst.type === "chat") {
       propertiesEl.querySelector("#pMaxMessages").addEventListener("change", (e) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { maxMessages: Number(e.target.value) } } }));
     } else if (inst.type === "grimhex-chat" || inst.type === "nuclear-chat" || inst.type === "cobra-chat" || inst.type === "md3-chat" || inst.type === "pixel-chat" || inst.type === "teso-chat" || inst.type === "wardogs-chat" || inst.type === "retrowave-chat" || inst.type === "sf-chat" || inst.type === "terminal-chat") {
