@@ -61,18 +61,33 @@
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   }
 
-  // Цель каждой темы. Тема без своей цели получает обычный `goal`.
-  const THEME_GOALS = {
-    terminal: { global: "WidgetTerminalGoal", module: "./terminal-goal-widget" },
-    grimhex: { global: "WidgetGrimHexGoal", module: "./grimhex-goal-widget" },
-    nuclear: { global: "WidgetNuclearGoal", module: "./nuclear-goal-widget" },
-    "cobra-mk2": { global: "WidgetCobraGoal", module: "./cobra-goal-widget" },
-    "teso-seal": { global: "WidgetTesoGoal", module: "./teso-goal-widget" },
-    wardogs: { global: "WidgetWardogsGoal", module: "./wardogs-goal-widget" },
-    nebula: { global: "WidgetMd3Goal", module: "./md3-goal-widget" },
-    pixel: { global: "WidgetPixelGoal", module: "./pixel-goal-widget" },
-    retrowave: { global: "WidgetRetrowaveGoal", module: "./retrowave-goal-widget" },
-    sf: { global: "WidgetSfGoal", module: "./sf-goal-widget" },
+  // Цель каждой темы и цель из активного 3D-набора. Один и тот же виджет
+  // может быть и «своей» целью темы, и фишкой 3D-набора.
+  const GOAL_TYPES = {
+    goal: { global: "GoalWidget", module: "./goal-widget", theme: "" },
+    "terminal-goal": { global: "WidgetTerminalGoal", module: "./terminal-goal-widget", theme: "terminal" },
+    "grimhex-goal": { global: "WidgetGrimHexGoal", module: "./grimhex-goal-widget", theme: "grimhex" },
+    "nuclear-goal": { global: "WidgetNuclearGoal", module: "./nuclear-goal-widget", theme: "nuclear" },
+    "cobra-goal": { global: "WidgetCobraGoal", module: "./cobra-goal-widget", theme: "cobra-mk2" },
+    "teso-goal": { global: "WidgetTesoGoal", module: "./teso-goal-widget", theme: "teso-seal" },
+    "wardogs-goal": { global: "WidgetWardogsGoal", module: "./wardogs-goal-widget", theme: "wardogs" },
+    "md3-goal": { global: "WidgetMd3Goal", module: "./md3-goal-widget", theme: "nebula" },
+    "pixel-goal": { global: "WidgetPixelGoal", module: "./pixel-goal-widget", theme: "pixel" },
+    "retrowave-goal": { global: "WidgetRetrowaveGoal", module: "./retrowave-goal-widget", theme: "retrowave" },
+    "sf-goal": { global: "WidgetSfGoal", module: "./sf-goal-widget", theme: "sf" },
+  };
+
+  const THEME_GOAL_TYPES = {
+    terminal: "terminal-goal",
+    grimhex: "grimhex-goal",
+    nuclear: "nuclear-goal",
+    "cobra-mk2": "cobra-goal",
+    "teso-seal": "teso-goal",
+    wardogs: "wardogs-goal",
+    nebula: "md3-goal",
+    pixel: "pixel-goal",
+    retrowave: "retrowave-goal",
+    sf: "sf-goal",
   };
 
   // В Node (тесты) классы подтягиваются статически; в браузере они уже лежат
@@ -80,19 +95,27 @@
   const NODE_GOAL_CLASSES =
     typeof module !== "undefined" && module.exports
       ? {
-          terminal: require("./terminal-goal-widget"),
-          grimhex: require("./grimhex-goal-widget"),
-          nuclear: require("./nuclear-goal-widget"),
-          "cobra-mk2": require("./cobra-goal-widget"),
-          "teso-seal": require("./teso-goal-widget"),
-          wardogs: require("./wardogs-goal-widget"),
-          nebula: require("./md3-goal-widget"),
-          pixel: require("./pixel-goal-widget"),
-          retrowave: require("./retrowave-goal-widget"),
-          sf: require("./sf-goal-widget"),
-          default: require("./goal-widget"),
+          goal: require("./goal-widget"),
+          "terminal-goal": require("./terminal-goal-widget"),
+          "grimhex-goal": require("./grimhex-goal-widget"),
+          "nuclear-goal": require("./nuclear-goal-widget"),
+          "cobra-goal": require("./cobra-goal-widget"),
+          "teso-goal": require("./teso-goal-widget"),
+          "wardogs-goal": require("./wardogs-goal-widget"),
+          "md3-goal": require("./md3-goal-widget"),
+          "pixel-goal": require("./pixel-goal-widget"),
+          "retrowave-goal": require("./retrowave-goal-widget"),
+          "sf-goal": require("./sf-goal-widget"),
         }
       : null;
+
+  // Роли виджетов нужны, чтобы найти цель в активном 3D-наборе.
+  const CATALOG =
+    typeof module !== "undefined" && module.exports
+      ? require("../../shared/widget-catalog")
+      : typeof window !== "undefined"
+        ? window.WidgetCatalog
+        : null;
 
   class GoalHypeWidget extends BaseWidget {
     constructor(config, context) {
@@ -119,6 +142,11 @@
 
       const GoalClass = this._goalClass();
       if (GoalClass) {
+        const goalType = this._goalType();
+        // Цель темы проверяет своё семейство (`this.theme !== "grimhex"`):
+        // в 3D-наборе цель может быть из другой темы, поэтому даём ей именно
+        // её тему, а не активную тему раскладки.
+        const goalTheme = (GOAL_TYPES[goalType] && GOAL_TYPES[goalType].theme) || this.theme;
         this.renderer = new GoalClass(
           {
             id: this.id ? `${this.id}-goal` : null,
@@ -133,7 +161,7 @@
             config: this._rendererConfig(),
           },
           Object.assign({}, this.context, {
-            theme: this.theme,
+            theme: goalTheme,
             activeThemeId: this.theme || this.context.activeThemeId,
             state: this._rendererState,
           }),
@@ -177,13 +205,25 @@
     }
 
     _goalClass() {
-      const entry = THEME_GOALS[this.theme];
-      if (NODE_GOAL_CLASSES) {
-        return (entry && NODE_GOAL_CLASSES[this.theme]) || NODE_GOAL_CLASSES.default;
-      }
+      const type = this._goalType();
+      const entry = GOAL_TYPES[type];
+      if (NODE_GOAL_CLASSES) return (entry && NODE_GOAL_CLASSES[type]) || NODE_GOAL_CLASSES.goal;
       const registry = typeof window !== "undefined" && window.OSEWidgets;
       const themed = entry && registry && registry[entry.global];
       return themed || (registry && registry.GoalWidget) || null;
+    }
+
+    // Тип цели: при включённом 3D берём цель из активного набора темы (её и
+    // видит зритель у отдельного goalbar), иначе — цель самой темы.
+    _goalType() {
+      const set = Array.isArray(this.context.threeDWidgets) ? this.context.threeDWidgets : [];
+      if (this.context.enable3d && set.length && CATALOG && typeof CATALOG.widgetRole === "function") {
+        const fromSet = set.find(
+          (type) => GOAL_TYPES[type] && CATALOG.widgetRole(type) === "goal",
+        );
+        if (fromSet) return fromSet;
+      }
+      return THEME_GOAL_TYPES[this.theme] || "goal";
     }
 
     // Наклон (0–100) и направление из инспектора — как у целей и лент.

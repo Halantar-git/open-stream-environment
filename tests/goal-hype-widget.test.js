@@ -21,6 +21,7 @@ const GoalHypeWidget = require("../overlay/widgets/goal-hype-widget");
 const GoalWidget = require("../overlay/widgets/goal-widget");
 const TerminalGoal = require("../overlay/widgets/terminal-goal-widget");
 const GrimHexGoal = require("../overlay/widgets/grimhex-goal-widget");
+const TesoGoal = require("../overlay/widgets/teso-goal-widget");
 
 function makeEl(tag) {
   const classSet = new Set();
@@ -160,6 +161,37 @@ describe("GoalHypeWidget", () => {
     expect(new GoalHypeWidget(item(), makeContext(GOAL, null, "elite"))._goalClass()).toBe(
       GoalWidget,
     );
+  });
+
+  test("в 3D-режиме берёт цель из активного набора темы", () => {
+    // Тема 2D — Material You, но в её 3D-наборе включена цель TESO: зритель
+    // видит именно её, значит и комбо должно надеть то же оформление.
+    const context = makeContext(GOAL, null, "nebula");
+    context.enable3d = true;
+    context.threeDWidgets = ["teso-goal", "teso-chat"];
+    const widget = new GoalHypeWidget(item(), context);
+
+    expect(widget._goalType()).toBe("teso-goal");
+    expect(widget._goalClass()).toBe(TesoGoal);
+  });
+
+  test("цель из 3D-набора получает своё семейство темы", () => {
+    const context = makeContext(GOAL, null, "nebula");
+    context.enable3d = true;
+    context.threeDWidgets = ["teso-goal"];
+    const widget = new GoalHypeWidget(item(), context);
+    widget._goalClass = () => FakeGoal;
+    widget.mount(makeEl("div"));
+
+    // Иначе \(this.theme !== "teso-seal"\) в самой цели не дал бы ей собраться.
+    expect(widget.renderer.context.theme).toBe("teso-seal");
+    widget.unmount();
+  });
+
+  test("без 3D-набора остаётся цель темы", () => {
+    const widget = new GoalHypeWidget(item(), makeContext(GOAL, null, "terminal"));
+    expect(widget._goalType()).toBe("terminal-goal");
+    expect(widget._goalClass()).toBe(TerminalGoal);
   });
 
   test("без поезда отдаёт цели реальную цель", () => {

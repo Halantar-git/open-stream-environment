@@ -424,8 +424,8 @@ export function initCanvasEditor({
     return `<div class="widget-goal__segments">${cells}</div>`;
   }
 
-  // Цель каждой темы для превью комбо: в редакторе оно должно выглядеть так
-  // же, как в эфире, — то есть как цель этой темы.
+  // Цель каждой темы и цель из активного 3D-набора: в редакторе комбо должно
+  // выглядеть так же, как в эфире.
   const THEME_GOAL_PREVIEW = {
     terminal: "terminal-goal",
     grimhex: "grimhex-goal",
@@ -438,6 +438,17 @@ export function initCanvasEditor({
     retrowave: "retrowave-goal",
     sf: "sf-goal",
   };
+
+  function themeGoalPreviewType() {
+    const appearance = state.appearance || {};
+    const active = Array.isArray(appearance.active3dWidgets) ? appearance.active3dWidgets : [];
+    if (appearance.enable3d && active.length && widgetRole) {
+      // В 3D-режиме зритель видит цель из набора — её и повторяем.
+      const fromSet = active.find((type) => widgetRole(type) === "goal");
+      if (fromSet) return fromSet;
+    }
+    return THEME_GOAL_PREVIEW[appearance.activeThemeId] || "goal";
+  }
 
   function buildPreviewHtml(inst) {
     const config = inst.config || {};
@@ -521,8 +532,8 @@ export function initCanvasEditor({
       }
       case "goal-hype": {
         // В редакторе комбо показывает цель (поезд включается событием), а
-        // оформление берётся у цели темы — то же, что увидит зритель.
-        const goalType = THEME_GOAL_PREVIEW[state.appearance.activeThemeId] || "goal";
+        // оформление берётся у цели темы или её 3D-набора.
+        const goalType = themeGoalPreviewType();
         return buildPreviewHtml({ ...inst, type: goalType, config });
       }
       case "hype-train": {
