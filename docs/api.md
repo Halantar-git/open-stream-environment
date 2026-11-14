@@ -317,6 +317,7 @@ ws://localhost:8710/ws?role=remote&token=<код>
 | `cmd_music_control` | `{ action: "skip" \| "stop" }` |
 | `cmd_test_music` | `{ url }` |
 | `cmd_test_alert` | `{ kind }` |
+| `cmd_test_hype_train` | `{ action?: "next" \| "end" }` — тестовый Hype Train: состояние виджета и карточка уровня |
 | `cmd_set_goal` | `{ title?, current?, target?, currency? }` |
 | `cmd_send_chat` | `{ message, clientId }` |
 | `cmd_create_clip` / `cmd_create_stream_marker` | `{}` / `{ description? }` |
@@ -703,6 +704,7 @@ curl -X POST -H "Content-Type: application/zip" -H "x-ose-install: 1" \
 | `CMD_DELETE_LAYOUT_PRESET` | `cmd_delete_layout_preset` | { id } |
 | `CMD_SET_GOAL` | `cmd_set_goal` | { title?, current?, target?, currency? } |
 | `CMD_TEST_ALERT` | `cmd_test_alert` | { kind } |
+| `CMD_TEST_HYPE_TRAIN` | `cmd_test_hype_train` | { action?: "next"\|"end" } — тестовый поезд: состояние виджета и карточка уровня |
 | `CMD_TICKER_MESSAGE` | `cmd_ticker_message` | { text, priority? } — сообщение в новостную ленту |
 | `CMD_TICKER_PAUSE` | `cmd_ticker_pause` | { paused } — остановить или продолжить бегущую строку |
 | `CMD_TICKER_CONTROL` | `cmd_ticker_control` | { action: "remove"\|"clear", text? } — убрать сообщение из ленты |

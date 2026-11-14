@@ -39,6 +39,8 @@ const ALERT_TESTS = [
   ["cheer", "properties.testCheer"],
   ["donation", "properties.testDonation"],
   ["donation_long", "properties.testDonationLong"],
+  // Рейд — такой же алерт, как остальные: карточка, лента и история.
+  ["raid", "alert.raid"],
 ];
 
 export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
@@ -82,6 +84,11 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
       `<button class="debug-panel__btn" data-test="chat">${t("editor.testChat")}</button>`;
     const pollButton =
       `<button class="debug-panel__btn" data-test="poll">${t("debug.testPoll")}</button>`;
+    // Hype Train — не только карточка: кнопка "next" поднимает уровень и
+    // обновляет состояние виджета, поэтому проверяется вся цепочка сразу.
+    const hypeButtons =
+      `<button class="debug-panel__btn" data-test="hype_train">${t("debug.hypeTrain")}</button>` +
+      `<button class="debug-panel__btn" data-test="hype_train_end">${t("debug.hypeTrainEnd")}</button>`;
 
     testsEl.innerHTML = `
       <div class="debug-panel__group">${t("debug.alerts")}</div>
@@ -90,6 +97,8 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
       <div class="debug-panel__grid">${chatButton}</div>
       <div class="debug-panel__group">${t("debug.poll")}</div>
       <div class="debug-panel__grid">${pollButton}</div>
+      <div class="debug-panel__group">${t("debug.twitchEvents")}</div>
+      <div class="debug-panel__grid">${hypeButtons}</div>
     `;
 
     testsEl.querySelectorAll("[data-test]").forEach((btn) => {
@@ -99,6 +108,10 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
           send(EVENT_TYPES.CMD_TEST_CHAT, { count: 6 });
         } else if (kind === "poll") {
           send(EVENT_TYPES.CMD_TEST_POLL, {});
+        } else if (kind === "hype_train") {
+          send(EVENT_TYPES.CMD_TEST_HYPE_TRAIN, { action: "next" });
+        } else if (kind === "hype_train_end") {
+          send(EVENT_TYPES.CMD_TEST_HYPE_TRAIN, { action: "end" });
         } else {
           send(EVENT_TYPES.CMD_TEST_ALERT, { kind });
         }

@@ -453,6 +453,47 @@ pub fn handle_message(
             // и в «последние события» — как в Electron.
             diagnostics.emit_bus(json!({ "type": event_types::ALERT, "payload": alert }));
         }
+        event_types::CMD_TEST_HYPE_TRAIN => {
+            // Симуляция поезда идёт тем же путём, что и настоящее событие
+            // Twitch: состояние уходит в шину, поэтому оживают и виджет,
+            // и карточка уровня. Повторное нажатие поднимает уровень,
+            // `end` завершает поезд — таймер сам его не гасит.
+            let action = payload
+                .get("action")
+                .and_then(Value::as_str)
+                .unwrap_or("next");
+            if action == "end" {
+                diagnostics.emit_bus(json!({
+                    "type": event_types::HYPE_TRAIN_UPDATE,
+                    "payload": { "active": false, "ended": true },
+                }));
+            } else {
+                let level = diagnostics
+                    .hype_train()
+                    .as_ref()
+                    .and_then(|state| state.get("level"))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0)
+                    + 1;
+                let level = level.clamp(1, 9);
+                let expires_at = (chrono::Utc::now() + chrono::Duration::minutes(5)).to_rfc3339();
+                diagnostics.emit_bus(json!({
+                    "type": event_types::HYPE_TRAIN_UPDATE,
+                    "payload": {
+                        "active": true,
+                        "ended": false,
+                        "level": level,
+                        "total": level * 1500,
+                        "progress": 2500,
+                        "goal": 5000,
+                        "topContributions": [
+                            { "type": "bits", "user_name": "star_gazer", "value": 1200 },
+                        ],
+                        "expiresAt": expires_at,
+                    },
+                }));
+            }
+        }
         event_types::CMD_TICKER_MESSAGE => {
             // Общий путь с пультом: текст и приоритет проверяются в одном месте.
             remote::handle(
@@ -2098,6 +2139,45 @@ mod tests {
             fixture.diagnostics.queue_snapshot()["now"]["kind"],
             json!("donation")
         );
+    }
+
+    #[test]
+    fn a_test_hype_train_raises_the_level_and_ends() {
+        let fixture = Fixture::new("test-hype-train");
+        let mut receiver = fixture.listen();
+
+        handle(
+            &fixture.diagnostics,
+            None,
+            &json!({ "type": event_types::CMD_TEST_HYPE_TRAIN, "payload": {} }),
+        );
+        let updates = frames_of_type(&mut receiver, event_types::HYPE_TRAIN_UPDATE);
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0]["payload"]["active"], json!(true));
+        assert_eq!(updates[0]["payload"]["level"], json!(1));
+        // Состояние живёт на сервере: после перезагрузки источника оно вернётся.
+        assert_eq!(
+            fixture.diagnostics.hype_train().expect("поезд")["level"],
+            json!(1)
+        );
+
+        // Повторное нажатие — следующий уровень, а не тот же поезд заново.
+        handle(
+            &fixture.diagnostics,
+            None,
+            &json!({ "type": event_types::CMD_TEST_HYPE_TRAIN, "payload": { "action": "next" } }),
+        );
+        let updates = frames_of_type(&mut receiver, event_types::HYPE_TRAIN_UPDATE);
+        assert_eq!(updates[0]["payload"]["level"], json!(2));
+
+        handle(
+            &fixture.diagnostics,
+            None,
+            &json!({ "type": event_types::CMD_TEST_HYPE_TRAIN, "payload": { "action": "end" } }),
+        );
+        let updates = frames_of_type(&mut receiver, event_types::HYPE_TRAIN_UPDATE);
+        assert_eq!(updates[0]["payload"]["active"], json!(false));
+        assert!(fixture.diagnostics.hype_train().is_none());
     }
 
     #[test]

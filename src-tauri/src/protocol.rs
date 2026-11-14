@@ -137,6 +137,7 @@ event_types! {
     CMD_DELETE_LAYOUT_PRESET => "cmd_delete_layout_preset",
     CMD_SET_GOAL => "cmd_set_goal",
     CMD_TEST_ALERT => "cmd_test_alert",
+    CMD_TEST_HYPE_TRAIN => "cmd_test_hype_train",
     CMD_TICKER_MESSAGE => "cmd_ticker_message",
     CMD_TICKER_PAUSE => "cmd_ticker_pause",
     CMD_TICKER_CONTROL => "cmd_ticker_control",

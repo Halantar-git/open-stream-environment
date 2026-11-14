@@ -131,6 +131,9 @@
     "chat": "Chat",
     "poll": "Poll",
     "testPoll": "Test poll",
+    "twitchEvents": "Twitch events",
+    "hypeTrain": "Hype Train",
+    "hypeTrainEnd": "End train",
     "logs": "Logs",
     "clear": "Clear"
   },
@@ -2161,8 +2164,8 @@
     },
     "debug": {
       "title": "Debug",
-      "p1": "The Debug button in the header opens a panel with test buttons: alerts (follow, sub, gift, cheer, donation) and a test chat.",
-      "p2": "Integration debug logs (such as heartbeat events) are shown below. Use Clear to remove accumulated logs."
+      "p1": "The Debug button in the header opens a panel with test buttons: alerts (follow, sub, gift, cheer, donation, raid), a test chat and a Twitch events section.",
+      "p2": "Hype Train raises the level of a test train — both the alert card and the widget come alive; press it again for the next level, and End train finishes it. Integration debug logs (such as heartbeat events) are shown below. Use Clear to remove accumulated logs."
     },
     "history": {
       "title": "History & data",
