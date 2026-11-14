@@ -185,6 +185,18 @@ describe("HypeTrainWidget", () => {
     widget.unmount();
   });
 
+  test("в теме Elite полоска сегментная, как у goalbar", () => {
+    const context = makeContext(activeTrain());
+    context.activeThemeId = "elite";
+    const widget = new HypeTrainWidget(item(), context);
+    widget.mount(makeEl("div"));
+
+    expect(widget.host.innerHTML).toContain("widget-goal__segments");
+    expect(widget.host.innerHTML.match(/widget-goal__seg"/g)).toHaveLength(10);
+    expect(widget.host.innerHTML).not.toContain("md-linear-progress");
+    widget.unmount();
+  });
+
   test("наклон разворачивается по выбранному направлению", () => {
     const widget = new HypeTrainWidget(
       item({ perspective: 100, perspectiveDirection: "right" }),

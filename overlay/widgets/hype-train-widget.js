@@ -148,7 +148,7 @@
           <span class="widget-goal__title">${escapeHtml(title)}</span>
           <span class="widget-goal__amounts"><b>${escapeHtml(t("hypeTrain.level", { level }))}</b></span>
         </div>
-        <div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>
+        ${this._barHtml(pct)}
         <div class="widget-goal__row widget-hype__meta">
           <span class="widget-goal__amounts">${escapeHtml(t("hypeTrain.progress", { current: total, target: goal }))}</span>
           <span class="widget-hype__timer" data-role="timer">${this.config.showTimer === false ? "" : escapeHtml(time)}</span>
@@ -156,6 +156,24 @@
         ${topHtml}`;
 
       this.timeEl = this.host.querySelector('[data-role="timer"]');
+    }
+
+    _barHtml(pct) {
+      // Та же шкала, что у goalbar: в теме Elite — сегментный отсчёт Cobra,
+      // в остальных — обычная линейная полоса.
+      if (this.context.activeThemeId !== "elite") {
+        return `<div class="md-linear-progress"><div class="md-linear-progress__bar" style="width:${pct}%"></div></div>`;
+      }
+
+      const SEGMENTS = 10;
+      let cells = "";
+      for (let i = 0; i < SEGMENTS; i += 1) {
+        const segStart = (i * 100) / SEGMENTS;
+        const segSize = 100 / SEGMENTS;
+        const fill = Math.max(0, Math.min(1, (pct - segStart) / segSize));
+        cells += `<div class="widget-goal__seg"><div class="widget-goal__seg-fill" style="width:${Math.round(fill * 100)}%"></div></div>`;
+      }
+      return `<div class="widget-goal__segments">${cells}</div>`;
     }
 
     // Первый вклад по сумме: Twitch уже сортирует список, но берём по значению,
