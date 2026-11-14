@@ -1544,9 +1544,6 @@
 .terminal-sysinfo__bar {
   color: var(--term-prompt, #00ff66);
 }
-.terminal-sysinfo__bar-off {
-  color: var(--term-dim, #8b949e);
-}
 
 /* Общий 3D-виджет событий рисует карточку; в терминале — плоская строка.
    Вход — короткий подъём, без разворота карточки из глубины. */

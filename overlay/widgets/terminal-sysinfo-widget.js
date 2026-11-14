@@ -48,11 +48,6 @@
   const DEFAULT_MUTED = "#8b949e";
   const DEFAULT_PROMPT = "#00ff66";
 
-  // Шкала цели в этой панели короткая: строка делится с подписью и цифрами,
-  // поэтому клеток пять — восемь занимали половину панели и превращали строку
-  // в сплошную полосу.
-  const BAR_CELLS = 5;
-
   // Ширина колонки ключа в символах. Выравниваем пробелами, как в neofetch:
   // тогда значение не прилипает к ключу, даже если CSS не применился —
   // например, OBS держит старый кэш стилей.
@@ -248,13 +243,13 @@
       return parts.join(" + ");
     }
 
+    // Шкала как у цели терминала: обычная полоса и процент рядом.
     _barHtml(pct) {
-      const filled = Math.round((pct / 100) * BAR_CELLS);
       return (
-        '<span class="terminal-sysinfo__bar-off">[</span>' +
-        `<span class="terminal-sysinfo__bar">${"█".repeat(filled)}</span>` +
-        `<span class="terminal-sysinfo__bar-off">${"░".repeat(BAR_CELLS - filled)}]</span>` +
-        `<span class="terminal-sysinfo__bar"> ${pct}%</span>`
+        '<span style="display:flex;align-items:center;gap:6px;min-width:0;">' +
+        `<span class="md-linear-progress" style="flex:1;min-width:0;display:block;"><span class="md-linear-progress__bar" style="display:block;width:${pct}%"></span></span>` +
+        `<span class="terminal-sysinfo__bar">${pct}%</span>` +
+        "</span>"
       );
     }
 

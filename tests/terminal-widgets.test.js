@@ -628,8 +628,9 @@ describe("WidgetTerminalSysinfo", () => {
     expect(valueAt(widget, 5).innerHTML).toContain("1500");
     expect(valueAt(widget, 6).innerHTML).toContain("big_fan");
     expect(valueAt(widget, 7).innerHTML).toContain("50%");
-    // Шкала короткая: пять клеток рядом с процентом, а не полоса во всю панель.
-    expect(valueAt(widget, 7).innerHTML.match(/[█░]/g)).toHaveLength(5);
+    // Шкала обычная, как у цели: полоса и процент рядом.
+    expect(valueAt(widget, 7).innerHTML).toContain("md-linear-progress");
+    expect(valueAt(widget, 7).innerHTML).toContain("width:50%");
     widget.unmount();
   });
 
