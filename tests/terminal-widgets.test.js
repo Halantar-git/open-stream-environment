@@ -628,7 +628,8 @@ describe("WidgetTerminalSysinfo", () => {
     expect(valueAt(widget, 5).innerHTML).toContain("1500");
     expect(valueAt(widget, 6).innerHTML).toContain("big_fan");
     expect(valueAt(widget, 7).innerHTML).toContain("50%");
-    // Шкала обычная, как у цели: полоса и процент рядом.
+    // Строка со шкалой — отдельный flex-элемент, иначе полоса схлопывалась.
+    expect(valueAt(widget, 7).className).toContain("terminal-sysinfo__value--bar");
     expect(valueAt(widget, 7).innerHTML).toContain("md-linear-progress");
     expect(valueAt(widget, 7).innerHTML).toContain("width:50%");
     widget.unmount();

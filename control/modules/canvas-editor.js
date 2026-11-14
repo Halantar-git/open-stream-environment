@@ -1663,9 +1663,11 @@ export function initCanvasEditor({
         const text = tokens["--md-on-surface"] || "#c9d1d9";
         const muted = tokens["--md-on-surface-variant"] || "#8b949e";
         const pct = state.goal && state.goal.target ? Math.min(100, Math.round((state.goal.current / state.goal.target) * 100)) : 0;
-        const filled = Math.round((pct / 100) * 5);
         const row = (key, value) =>
           `<div style="display:flex;gap:8px;font-family:var(--font-mono);font-size:10px;line-height:1.45;"><span style="min-width:11ch;white-space:pre;color:${escapeAttr(muted)};">${escapeHtml(String(key).padEnd(11))}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${escapeAttr(text)};">${value}</span></div>`;
+        // Строка цели — отдельным flex-рядом: внутри инлайнового значения
+        // полоса схлопывалась, как и в самом виджете.
+        const goalRow = `<div style="display:flex;gap:8px;font-family:var(--font-mono);font-size:10px;line-height:1.45;"><span style="min-width:11ch;white-space:pre;color:${escapeAttr(muted)};">${escapeHtml(String(t("sysinfo.goal")).padEnd(11))}</span><span style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;"><span style="flex:1;min-width:0;height:5px;border-radius:2px;background:rgba(255,255,255,0.12);overflow:hidden;"><span style="display:block;height:100%;width:${pct}%;background:${escapeAttr(prompt)};"></span></span><span style="color:${escapeAttr(prompt)};">${pct}%</span></span></div>`;
         const rows = [
           row(t("sysinfo.uptime"), "2h 13m"),
           row(t("sysinfo.followers"), formatMoney((state.stats && state.stats.followerCount) || 0)),
@@ -1675,10 +1677,7 @@ export function initCanvasEditor({
             `${formatMoney((state.sessionDonations && state.sessionDonations.count) || 0)} · ${formatMoney((state.sessionDonations && state.sessionDonations.amount) || 0)} ${escapeHtml(currencySymbol("RUB"))}`,
           ),
           row(t("sysinfo.top"), `star_gazer · ${formatMoney(1000)} ${escapeHtml(currencySymbol("RUB"))}`),
-          row(
-            t("sysinfo.goal"),
-            `<span style="color:${escapeAttr(muted)};">[</span><span style="color:${escapeAttr(prompt)};">${"█".repeat(filled)}</span>${escapeAttr("░".repeat(5 - filled))}<span style="color:${escapeAttr(muted)};">]</span> <span style="color:${escapeAttr(prompt)};">${pct}%</span>`,
-          ),
+          goalRow,
           row(t("sysinfo.chat"), "128"),
         ].join("");
         return `<div style="position:relative;height:100%;box-sizing:border-box;background:${escapeAttr(bg)};border:${escapeAttr(border)};border-radius:6px;box-shadow:${escapeAttr(glow)};display:flex;flex-direction:column;overflow:hidden;">

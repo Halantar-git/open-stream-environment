@@ -1541,6 +1541,20 @@
   white-space: nowrap;
   color: var(--md-on-surface);
 }
+/* Строка со шкалой: значение тянется и само раскладывает полосу с процентом. */
+.terminal-sysinfo__value--bar {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: visible;
+}
+.terminal-sysinfo__value--bar .md-linear-progress {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 6px;
+}
 .terminal-sysinfo__bar {
   color: var(--term-prompt, #00ff66);
 }

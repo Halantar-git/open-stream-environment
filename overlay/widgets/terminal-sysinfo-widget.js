@@ -246,10 +246,8 @@
     // Шкала как у цели терминала: обычная полоса и процент рядом.
     _barHtml(pct) {
       return (
-        '<span style="display:flex;align-items:center;gap:6px;min-width:0;">' +
-        `<span class="md-linear-progress" style="flex:1;min-width:0;display:block;"><span class="md-linear-progress__bar" style="display:block;width:${pct}%"></span></span>` +
-        `<span class="terminal-sysinfo__bar">${pct}%</span>` +
-        "</span>"
+        `<span class="md-linear-progress"><span class="md-linear-progress__bar" style="width:${pct}%"></span></span>` +
+        `<span class="terminal-sysinfo__bar">${pct}%</span>`
       );
     }
 
@@ -315,7 +313,10 @@
         rowEl.appendChild(keyEl);
 
         const valueEl = document.createElement("span");
-        valueEl.className = "terminal-sysinfo__value";
+        // Строку со шкалой ведём отдельным flex-элементом: внутри инлайнового
+        // значения блочная полоса схлопывалась в пустую строку.
+        valueEl.className =
+          row.bar != null ? "terminal-sysinfo__value terminal-sysinfo__value--bar" : "terminal-sysinfo__value";
         valueEl.innerHTML = row.bar != null ? this._barHtml(row.bar) : text(row.value);
         rowEl.appendChild(valueEl);
 
