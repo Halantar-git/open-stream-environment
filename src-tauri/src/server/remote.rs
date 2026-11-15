@@ -357,7 +357,10 @@ fn death(diagnostics: &Diagnostics, delta: f64) {
 }
 
 fn test_alert(diagnostics: &Diagnostics, payload: &Value) {
-    let mut alert = build_test_alert(payload.get("kind").unwrap_or(&Value::Null));
+    let mut alert = build_test_alert(
+        payload.get("kind").unwrap_or(&Value::Null),
+        diagnostics.language(),
+    );
     if let Value::Object(map) = &mut alert {
         map.insert("isTest".to_string(), Value::Bool(true));
         let kind = map

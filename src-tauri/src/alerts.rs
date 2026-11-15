@@ -781,13 +781,23 @@ fn duration_ms(value: Option<&Value>) -> u64 {
 /// кнопка «длинный текст» проверяет и перенос, и полную высоту виджета.
 const LONG_TEST_DONATION: &str = "Спасибо за поддержку канала и за уютную атмосферу на каждом стриме! Твой вклад очень важен, он помогает каналу расти и развиваться дальше. Желаю тебе удачи, вдохновения, здоровья и как можно больше позитивных эмоций! Пусть каждый новый день приносит хорошие новости, интересные идеи и верных друзей. Спасибо, что ты с нами, что делишься теплом и делаешь этот канал немного лучше! Пусть впереди будет ещё много ярких стримов и приятных встреч!";
 
+/// Тот же длинный текст для английской панели: тестовый донат должен читаться
+/// на языке интерфейса, иначе проверка вёрстки идёт на чужом тексте.
+const LONG_TEST_DONATION_EN: &str = "Thank you for supporting the channel and for the cozy atmosphere on every stream! Your contribution really matters: it helps the channel grow and keep going. Wishing you luck, inspiration, good health and as many positive emotions as possible! May every new day bring good news, interesting ideas and true friends. Thank you for being here, for sharing your warmth and making this channel a little better! Here is to many more bright streams and pleasant encounters!";
+
+/// Короткое пожелание тестового доната — по языку интерфейса.
+const TEST_DONATION_MESSAGE: &str = "Удачного стрима!";
+const TEST_DONATION_MESSAGE_EN: &str = "Have a great stream!";
+
 /// Тестовый алерт для панели и пульта — `buildTestAlert` из `index.js`.
 ///
 /// `kind` приходит из команды; неизвестный (или не строка) даёт `follow`, как
-/// `default` в JS-переключателе.
-pub fn build_test_alert(kind: &Value) -> Value {
+/// `default` в JS-переключателе. `lang` — язык интерфейса (`ru`/`en`): от него
+/// зависят тексты донатов, всё остальное у обоих языков одинаково.
+pub fn build_test_alert(kind: &Value, lang: &str) -> Value {
     const NAMES: [&str; 4] = ["nova_viewer", "star_gazer", "orbit_fan", "comet_watcher"];
     let user = NAMES[random_index(NAMES.len())];
+    let english = lang != "ru";
     match kind.as_str().unwrap_or("follow") {
         "sub" => json!({ "kind": "sub", "user": user, "tier": "1000" }),
         "gift_sub" => json!({ "kind": "gift_sub", "user": user, "count": 3 }),
@@ -797,14 +807,14 @@ pub fn build_test_alert(kind: &Value) -> Value {
             "user": user,
             "amount": 300,
             "currency": "RUB",
-            "message": "Удачного стрима!",
+            "message": if english { TEST_DONATION_MESSAGE_EN } else { TEST_DONATION_MESSAGE },
         }),
         "donation_long" => json!({
             "kind": "donation",
             "user": user,
             "amount": 750,
             "currency": "RUB",
-            "message": LONG_TEST_DONATION,
+            "message": if english { LONG_TEST_DONATION_EN } else { LONG_TEST_DONATION },
         }),
         "raid" => json!({
             "kind": "raid",
@@ -1612,23 +1622,23 @@ mod tests {
     #[test]
     fn a_test_alert_has_the_kind_the_button_asked_for() {
         assert_fields(
-            &build_test_alert(&json!("sub")),
+            &build_test_alert(&json!("sub"), "ru"),
             json!({ "kind": "sub", "tier": "1000" }),
         );
         assert_fields(
-            &build_test_alert(&json!("gift_sub")),
+            &build_test_alert(&json!("gift_sub"), "ru"),
             json!({ "kind": "gift_sub", "count": 3 }),
         );
         assert_fields(
-            &build_test_alert(&json!("cheer")),
+            &build_test_alert(&json!("cheer"), "ru"),
             json!({ "kind": "cheer", "amount": 250 }),
         );
         assert_fields(
-            &build_test_alert(&json!("donation")),
+            &build_test_alert(&json!("donation"), "ru"),
             json!({ "kind": "donation", "amount": 300, "currency": "RUB" }),
         );
 
-        let long = build_test_alert(&json!("donation_long"));
+        let long = build_test_alert(&json!("donation_long"), "ru");
         assert_fields(&long, json!({ "kind": "donation", "amount": 750 }));
         let message = long["message"].as_str().expect("сообщение");
         assert!(message.chars().count() >= 400);
@@ -1636,13 +1646,43 @@ mod tests {
 
         // Неизвестный (или не строковый) вид даёт обычный follow.
         assert_eq!(
-            build_test_alert(&json!("нет такого"))["kind"],
+            build_test_alert(&json!("нет такого"), "ru")["kind"],
             json!("follow")
         );
-        assert_eq!(build_test_alert(&Value::Null)["kind"], json!("follow"));
+        assert_eq!(
+            build_test_alert(&Value::Null, "ru")["kind"],
+            json!("follow")
+        );
         // Имя — из фиксированного списка, чтобы виджет было чем заполнить.
-        let user = build_test_alert(&json!("follow"))["user"].clone();
+        let user = build_test_alert(&json!("follow"), "ru")["user"].clone();
         assert!(["nova_viewer", "star_gazer", "orbit_fan", "comet_watcher"]
             .contains(&user.as_str().unwrap()));
+    }
+
+    #[test]
+    fn test_donations_speak_the_language_of_the_panel() {
+        // Английская панель проверяет вёрстку алерта на английском тексте:
+        // иначе единственные тестовые донаты приходят по-русски.
+        assert_eq!(
+            build_test_alert(&json!("donation"), "en")["message"],
+            json!("Have a great stream!")
+        );
+        let long = build_test_alert(&json!("donation_long"), "en");
+        let message = long["message"].as_str().expect("сообщение");
+        assert!(message.starts_with("Thank you for supporting the channel"));
+        assert!(message.ends_with("pleasant encounters!"));
+
+        // Остальные поля от языка не зависят: сумма, валюта и вид те же.
+        for (kind, lang) in [("donation", "ru"), ("donation", "en")] {
+            let alert = build_test_alert(&json!(kind), lang);
+            assert_eq!(alert["kind"], json!("donation"));
+            assert_eq!(alert["currency"], json!("RUB"));
+        }
+        // Неизвестный язык — как английский: в интерфейсе таких нет, но
+        // молча показывать русский текст нельзя.
+        assert_eq!(
+            build_test_alert(&json!("donation"), "de")["message"],
+            json!("Have a great stream!")
+        );
     }
 }

@@ -435,7 +435,10 @@ pub fn handle_message(
 
         // ---- Очередь алертов ----
         event_types::CMD_TEST_ALERT => {
-            let mut alert = build_test_alert(payload.get("kind").unwrap_or(&Value::Null));
+            let mut alert = build_test_alert(
+                payload.get("kind").unwrap_or(&Value::Null),
+                diagnostics.language(),
+            );
             if let Value::Object(map) = &mut alert {
                 map.insert("isTest".to_string(), Value::Bool(true));
                 // Длительность зависит от вида; сам алерт её не задаёт.
