@@ -293,8 +293,9 @@
 
       const renderer = this.renderer;
       if (!renderer) return;
-      // Процент у поезда нужен всегда: по нему видно, сколько до уровня.
-      renderer.config.showPercentage = active ? true : !!this.config.showPercentage;
+      // Процент — дело тумблера и в режиме поезда тоже: шкала и цифры нужны не
+      // всем, а принудительный процент не отключался никак.
+      renderer.config.showPercentage = !!this.config.showPercentage;
       if (typeof renderer._updateDom === "function") renderer._updateDom();
       else renderer.render();
     }

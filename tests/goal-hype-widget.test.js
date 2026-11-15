@@ -241,13 +241,34 @@ describe("GoalHypeWidget", () => {
     expect(goal.title).toContain("hypeTrain.level");
     expect(goal.current).toBe(2500);
     expect(goal.target).toBe(5000);
-    // У поезда процент нужен всегда, даже если у цели он выключен.
-    expect(widget.renderer.config.showPercentage).toBe(true);
+    // У поезда процент тоже смотрит на тумблер: раньше он включался принудительно
+    // и выключить его было нельзя.
+    expect(widget.renderer.config.showPercentage).toBe(false);
 
     // Конец поезда — снова цель, без пересоздания виджета.
     context.state.hypeTrain = { active: false, ended: true };
     context.bus.emit(EVENT_TYPES.HYPE_TRAIN_UPDATE, context.state.hypeTrain);
     expect(widget.renderer.context.state.goal.title).toBe("Новый ПК");
+    widget.unmount();
+  });
+
+  test("тумблер процента работает и в цели, и в поезде", () => {
+    const context = makeContext(GOAL, train(), "elite");
+    const widget = new GoalHypeWidget(item({ showPercentage: true }), context);
+    widget._goalClass = () => FakeGoal;
+    widget.mount(makeEl("div"));
+    expect(widget.renderer.config.showPercentage).toBe(true);
+
+    // Выключили в инспекторе — процент ушёл и у поезда, и у цели.
+    widget.update({ config: { showPercentage: false } });
+    expect(widget.renderer.config.showPercentage).toBe(false);
+
+    context.state.hypeTrain = { active: false, ended: true };
+    context.bus.emit(EVENT_TYPES.HYPE_TRAIN_UPDATE, context.state.hypeTrain);
+    expect(widget.renderer.config.showPercentage).toBe(false);
+
+    widget.update({ config: { showPercentage: true } });
+    expect(widget.renderer.config.showPercentage).toBe(true);
     widget.unmount();
   });
 
