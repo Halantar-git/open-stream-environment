@@ -435,7 +435,11 @@ pub fn test_chat_messages(count: &Value, lang: &str) -> Vec<Value> {
         "This is a test message",
         "Hanging on every word 😄",
     ];
-    let texts = if lang == "ru" { RU_MESSAGES } else { EN_MESSAGES };
+    let texts = if lang == "ru" {
+        RU_MESSAGES
+    } else {
+        EN_MESSAGES
+    };
 
     let total = js_number_or_zero(Some(count)).clamp(1.0, 20.0);
     let mut messages = Vec::new();
