@@ -409,7 +409,9 @@ fn bus_event(kind: &str, payload: Value) -> Value {
 /// Тестовые сообщения для панели (`cmd_test_chat`): те же зрители, цвета,
 /// значки и тексты, что в JS. `count` зажимается в `1..=20` (не число — единица),
 /// а дробное число так же даёт лишнее сообщение, как цикл `i < count` в JS.
-pub fn test_chat_messages(count: &Value) -> Vec<Value> {
+/// Тексты — на языке интерфейса: на английской панели русский чат выглядел бы
+/// чужим, особенно на скриншотах и в превью.
+pub fn test_chat_messages(count: &Value, lang: &str) -> Vec<Value> {
     const USERS: [(&str, &str); 5] = [
         ("test_viewer", "#7ee0d6"),
         ("chat_fan", "#f4b8e4"),
@@ -417,7 +419,7 @@ pub fn test_chat_messages(count: &Value) -> Vec<Value> {
         ("stream_buddy", "#e5c890"),
         ("lurker_42", "#8caaee"),
     ];
-    const MESSAGES: [&str; 6] = [
+    const RU_MESSAGES: [&str; 6] = [
         "Привет всем! 👋",
         "Классный стрим 🔥",
         "Как дела, чат?",
@@ -425,6 +427,15 @@ pub fn test_chat_messages(count: &Value) -> Vec<Value> {
         "Это тестовое сообщение",
         "Ловлю каждое слово 😄",
     ];
+    const EN_MESSAGES: [&str; 6] = [
+        "Hey everyone! 👋",
+        "Great stream 🔥",
+        "How is the chat doing?",
+        "Let's go!",
+        "This is a test message",
+        "Hanging on every word 😄",
+    ];
+    let texts = if lang == "ru" { RU_MESSAGES } else { EN_MESSAGES };
 
     let total = js_number_or_zero(Some(count)).clamp(1.0, 20.0);
     let mut messages = Vec::new();
@@ -441,7 +452,7 @@ pub fn test_chat_messages(count: &Value) -> Vec<Value> {
             "color": color,
             "badges": badges,
             "badgeVersions": badge_versions,
-            "message": MESSAGES[index % MESSAGES.len()],
+            "message": texts[index % texts.len()],
             "isTest": true,
         }));
         index += 1;
@@ -1055,7 +1066,7 @@ mod tests {
 
     #[test]
     fn test_chat_messages_cycle_viewers_and_badges() {
-        let messages = test_chat_messages(&json!(3));
+        let messages = test_chat_messages(&json!(3), "ru");
         assert_eq!(messages.len(), 3);
         assert_eq!(messages[0]["user"], json!("test_viewer"));
         assert_eq!(messages[0]["badges"], json!(["moderator"]));
@@ -1068,11 +1079,16 @@ mod tests {
 
     #[test]
     fn test_chat_count_is_clamped() {
-        assert_eq!(test_chat_messages(&json!(0)).len(), 1);
-        assert_eq!(test_chat_messages(&Value::Null).len(), 1);
-        assert_eq!(test_chat_messages(&json!("мусор")).len(), 1);
-        assert_eq!(test_chat_messages(&json!(100)).len(), 20);
+        assert_eq!(test_chat_messages(&json!(0), "ru").len(), 1);
+        assert_eq!(test_chat_messages(&Value::Null, "ru").len(), 1);
+        assert_eq!(test_chat_messages(&json!("мусор"), "ru").len(), 1);
+        assert_eq!(test_chat_messages(&json!(100), "ru").len(), 20);
+        // Английская панель получает английские тестовые сообщения.
+        assert_eq!(
+            test_chat_messages(&json!(1), "en")[0]["message"],
+            json!("Hey everyone! 👋")
+        );
         // Дробное число даёт лишнее сообщение — как цикл `i < count` в JS.
-        assert_eq!(test_chat_messages(&json!(2.5)).len(), 3);
+        assert_eq!(test_chat_messages(&json!(2.5), "ru").len(), 3);
     }
 }
