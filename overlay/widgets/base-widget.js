@@ -149,6 +149,7 @@
       this._mounted = true;
 
       this._applyGeometry();
+      this._applyScrim();
 
       // Пауза рендера, когда страница/окно скрыты (HUD-окно в покое, свёрнутый
       // OBS-источник): не крутим rAF и не рисуем вхолостую. Возврат к видимости
@@ -192,6 +193,7 @@
       );
 
       this._applyGeometry();
+      this._applyScrim();
       this.onUpdate(prev, this.config);
 
       // 2D re-renders only on a real change; 3D is driven by the frame loop.
@@ -363,6 +365,14 @@
       s.display = this.geometry.visible ? "" : "none";
       // Геометрия меняется чаще всего и не должна сбрасывать наклон и поворот.
       this._applyTransform();
+    }
+
+    // Тень под текстом (`config.scrim`): включается общим классом на обёртке,
+    // чтобы не трогать каждый виджет по отдельности и не перерисовывать
+    // разметку при переключении тумблера.
+    _applyScrim() {
+      if (!this.element || !this.element.classList) return;
+      this.element.classList.toggle("has-scrim", this.config.scrim === true);
     }
 
     // ---- наклон и поворот ----

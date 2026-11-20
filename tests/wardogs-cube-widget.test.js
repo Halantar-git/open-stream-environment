@@ -41,6 +41,12 @@ function makeEl(tag) {
     classList: {
       add: (...c) => c.forEach((x) => classSet.add(x)),
       remove: (...c) => c.forEach((x) => classSet.delete(x)),
+      toggle: (c, force) => {
+        const on = force === undefined ? !classSet.has(c) : force;
+        if (on) classSet.add(c);
+        else classSet.delete(c);
+        return on;
+      },
       contains: (c) => classSet.has(c),
     },
     width: 0,

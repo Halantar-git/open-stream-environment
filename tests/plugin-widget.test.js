@@ -53,7 +53,21 @@ function makeElement(tag) {
     style: cssStyle(),
     dataset: {},
     children: [],
-    classList: { list: [], add(name) { this.list.push(name); } },
+    classList: {
+      list: [],
+      add(name) {
+        this.list.push(name);
+      },
+      remove(name) {
+        this.list = this.list.filter((item) => item !== name);
+      },
+      toggle(name, force) {
+        const on = force === undefined ? !this.list.includes(name) : force;
+        if (on) this.list.push(name);
+        else this.list = this.list.filter((item) => item !== name);
+        return on;
+      },
+    },
     appendChild(child) {
       this.children.push(child);
       return child;

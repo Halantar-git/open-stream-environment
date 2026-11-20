@@ -1030,6 +1030,12 @@ export function initPropertiesPanel({
         <div class="md-field"><label>${t("properties.height")}</label><input type="number" id="pH" value="${round1(inst.h)}"></div>
       </div>
       ${outsideZone ? `<p class="properties__hint properties__hint--warn">${t("properties.outsideSafeZone")}</p>` : ""}
+      ${
+        def.dimension === "3d"
+          ? ""
+          : `<div class="properties__toggle-row"><label>${t("properties.scrim")}</label>${switchHtml("pScrim", config.scrim === true)}</div>
+        <p class="properties__hint">${t("properties.scrimHint")}</p>`
+      }
       ${extraHtml}
       <div class="properties__delete"><button class="md-button md-button--text" id="pDeleteBtn">${ICONS.trash} ${t("common.remove")}</button></div>`;
 
@@ -1039,6 +1045,10 @@ export function initPropertiesPanel({
       });
     });
     wireSwitch(propertiesEl.querySelector("#pVisible"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { visible: on } }));
+    const scrimSwitch = propertiesEl.querySelector("#pScrim");
+    if (scrimSwitch) {
+      wireSwitch(scrimSwitch, (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { scrim: on } } }));
+    }
     const nameInput = propertiesEl.querySelector("#pWidgetName");
     if (nameInput) {
       nameInput.addEventListener("change", () => {

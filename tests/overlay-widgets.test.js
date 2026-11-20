@@ -195,6 +195,19 @@ describe("overlay widgets", () => {
     expect(w.host.children.length).toBe(2); // trimmed to maxMessages
   });
 
+  test("тумблер «Тень под текстом» включает класс на обёртке", () => {
+    const ctx = makeContext();
+    const { w } = mountWidget(ChatWidget, ctx, { type: "chat", config: {} });
+    expect(w.element.classList.contains("has-scrim")).toBe(false);
+
+    w.update({ config: { scrim: true } });
+    expect(w.element.classList.contains("has-scrim")).toBe(true);
+
+    // Выключение снимает класс даже без перерисовки разметки.
+    w.update({ config: { scrim: false } });
+    expect(w.element.classList.contains("has-scrim")).toBe(false);
+  });
+
   test("StatWidget рендерит метрику и обновляется по stat_update", () => {
     const ctx = makeContext();
     const { w } = mountWidget(StatWidget, ctx, { type: "stat", config: { metric: "followers" } });
