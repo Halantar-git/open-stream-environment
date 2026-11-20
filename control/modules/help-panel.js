@@ -60,6 +60,8 @@ const SECTIONS = [
       { type: "p", key: "help.editor.p6" },
       { type: "p", key: "help.editor.p7" },
       { type: "p", key: "help.editor.p8" },
+      { type: "p", key: "help.editor.p9" },
+      { type: "p", key: "help.editor.p10" },
       { type: "code", text: "http://localhost:8710/overlay/overlay.html" },
     ],
   },
@@ -110,6 +112,7 @@ const SECTIONS = [
       { type: "p", key: "help.widgets.p12" },
       { type: "p", key: "help.widgets.p13" },
       { type: "p", key: "help.widgets.p14" },
+      { type: "p", key: "help.widgets.p15" },
     ],
   },
   {

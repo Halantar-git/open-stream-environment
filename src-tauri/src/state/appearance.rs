@@ -30,6 +30,12 @@ use crate::themes;
 const EDITOR_ASPECT_RATIOS: [&str; 8] =
     ["16:9", "16:10", "21:9", "32:9", "4:3", "1:1", "9:16", "3:4"];
 
+/// Безопасные зоны платформ — как `SAFE_ZONES` в `editor-zones.js`.
+///
+/// Значения хранятся строкой, а отступы считает фронт: зона нужна только
+/// редактору и в эфир не идёт.
+const EDITOR_SAFE_ZONES: [&str; 4] = ["off", "twitch", "youtube", "vertical"];
+
 /// Внешний вид по умолчанию — как `defaultAppearance()`.
 pub(crate) fn default_appearance() -> Map<String, Value> {
     let mut appearance = Map::new();
@@ -49,6 +55,10 @@ pub(crate) fn default_editor() -> Map<String, Value> {
         // время эфира, и включать его заново после каждого старта — лишний
         // повод случайно сдвинуть виджеты.
         "layoutLocked": false,
+        // Рамка безопасной зоны и превью сжатия — тоже постоянные настройки
+        // редактора: раскладку собирают под выбранную платформу.
+        "safeZone": "off",
+        "codecPreview": false,
     })
     .as_object()
     .cloned()
@@ -612,6 +622,14 @@ pub fn set_editor_prefs(config: &mut ConfigFile, patch: &Value) -> Value {
     }
     if let Some(locked) = patch.get("layoutLocked").and_then(Value::as_bool) {
         editor.insert("layoutLocked".to_string(), Value::Bool(locked));
+    }
+    if let Some(zone) = patch.get("safeZone").and_then(Value::as_str) {
+        if EDITOR_SAFE_ZONES.contains(&zone) {
+            editor.insert("safeZone".to_string(), Value::from(zone));
+        }
+    }
+    if let Some(codec) = patch.get("codecPreview").and_then(Value::as_bool) {
+        editor.insert("codecPreview".to_string(), Value::Bool(codec));
     }
 
     let editor = Value::Object(editor);
@@ -1338,6 +1356,28 @@ mod tests {
         let editor = set_editor_prefs(&mut config, &json!({ "aspectRatio": "5:4" }));
         assert_eq!(editor["aspectRatio"], json!("21:9"));
         assert_eq!(editor["layoutLocked"], json!(true));
+    }
+
+    #[test]
+    fn safe_zone_and_codec_preview_accept_only_known_values() {
+        let fixture = Fixture::new("zones");
+        let mut config = fixture.config();
+
+        // Свежая установка: зона выключена, превью сжатия тоже.
+        let editor = set_editor_prefs(&mut config, &json!({}));
+        assert_eq!(editor["safeZone"], json!("off"));
+        assert_eq!(editor["codecPreview"], json!(false));
+
+        let editor = set_editor_prefs(
+            &mut config,
+            &json!({ "safeZone": "twitch", "codecPreview": true }),
+        );
+        assert_eq!(editor["safeZone"], json!("twitch"));
+        assert_eq!(editor["codecPreview"], json!(true));
+
+        // Незнакомая зона — не повод падать и не повод её сохранять.
+        let editor = set_editor_prefs(&mut config, &json!({ "safeZone": "cinema" }));
+        assert_eq!(editor["safeZone"], json!("twitch"));
     }
 
     #[test]

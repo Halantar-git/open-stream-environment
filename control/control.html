@@ -408,6 +408,18 @@
             </select>
           </label>
           <label class="canvas-toolbar__grid">
+            <span data-i18n="editor.safeZone">Зоны</span>
+            <select id="safeZoneSelect">
+              <option value="off" data-i18n="editor.gridOff">Выкл</option>
+              <option value="twitch">Twitch</option>
+              <option value="youtube">YouTube</option>
+              <option value="vertical" data-i18n="editor.safeZoneVertical">9:16</option>
+            </select>
+          </label>
+          <button class="md-button md-button--tonal canvas-codec" id="codecPreviewBtn" type="button" aria-pressed="false" data-i18n-title="editor.codecHint" title="Показать, как графика переживёт сжатие стрима">
+            <span data-i18n="editor.codecPreview">Кодек</span>
+          </button>
+          <label class="canvas-toolbar__grid">
             <span data-i18n="editor.layoutTarget">Раскладка</span>
             <select id="layoutTargetSelect">
               <option value="main" data-i18n="editor.layoutMain">Оверлей</option>
@@ -1192,6 +1204,7 @@
   <script src="../shared/scenes-catalog.js"></script>
   <script src="../shared/teso-emblem.js"></script>
   <script src="modules/guards.js"></script>
+  <script src="modules/editor-zones.js"></script>
   <script src="modules/mic-rotation.js"></script>
   <script src="modules/camera-output.js"></script>
   <script type="module" src="control.js"></script>

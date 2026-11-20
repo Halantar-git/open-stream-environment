@@ -60,7 +60,7 @@ export function createStateManager() {
     selectedId: null,
     pendingAdd: null,
     appearance: { activeThemeId: "nebula", enable3d: false, activeThemeId3d: "", active3dWidgets: [], enabled3d: {}, tokens: {}, customCss: "", themes: [] },
-    editorPrefs: { gridSize: 5, snapEnabled: true, aspectRatio: "16:9", layoutLocked: false },
+    editorPrefs: { gridSize: 5, snapEnabled: true, aspectRatio: "16:9", layoutLocked: false, safeZone: "off", codecPreview: false },
     // Дублирует `editorPrefs.layoutLocked` для мест, которые читают флаг без
     // вложенности; значение живёт в настройках и переживает перезапуск.
     layoutLocked: false,

@@ -173,6 +173,8 @@ const { EVENT_TYPES } = window.SharedEvents;
   const alertToasts = document.getElementById("alertToasts");
   const gridSizeSelect = document.getElementById("gridSizeSelect");
   const aspectRatioSelect = document.getElementById("aspectRatioSelect");
+  const safeZoneSelect = document.getElementById("safeZoneSelect");
+  const codecPreviewBtn = document.getElementById("codecPreviewBtn");
   const layoutPresetSelect = document.getElementById("layoutPresetSelect");
   const layoutPresetName = document.getElementById("layoutPresetName");
   const saveLayoutPresetBtn = document.getElementById("saveLayoutPresetBtn");
@@ -3221,6 +3223,41 @@ const { EVENT_TYPES } = window.SharedEvents;
     onSelectionChange: () => propertiesPanel.render(),
   });
 
+  // ---- безопасные зоны и превью сжатия ----
+
+  // Обе настройки лежат в `editorPrefs` и переживают перезапуск: рамка зоны —
+  // это не разовая проверка, а условие, с которым собирают раскладку.
+  function syncSafeZoneControls() {
+    if (safeZoneSelect) safeZoneSelect.value = state.editorPrefs.safeZone || "off";
+    if (codecPreviewBtn) {
+      const on = state.editorPrefs.codecPreview === true;
+      codecPreviewBtn.classList.toggle("is-on", on);
+      codecPreviewBtn.setAttribute("aria-pressed", String(on));
+    }
+  }
+
+  if (safeZoneSelect) {
+    safeZoneSelect.addEventListener("change", () => {
+      const safeZone = safeZoneSelect.value || "off";
+      state.editorPrefs = { ...state.editorPrefs, safeZone };
+      canvasEditor.applySafeZone();
+      // Инспектор сразу показывает, вылез ли выбранный виджет за новую рамку.
+      propertiesPanel.render();
+      send(EVENT_TYPES.CMD_SET_EDITOR_PREFS, { safeZone });
+    });
+  }
+
+  if (codecPreviewBtn) {
+    codecPreviewBtn.addEventListener("click", () => {
+      const codecPreview = state.editorPrefs.codecPreview !== true;
+      state.editorPrefs = { ...state.editorPrefs, codecPreview };
+      canvasEditor.applyCodecPreview();
+      syncSafeZoneControls();
+      send(EVENT_TYPES.CMD_SET_EDITOR_PREFS, { codecPreview });
+    });
+  }
+  syncSafeZoneControls();
+
   if (layoutTargetSelect) {
     layoutTargetSelect.addEventListener("change", () => setLayoutTarget(layoutTargetSelect.value));
   }
@@ -4693,8 +4730,10 @@ const { EVENT_TYPES } = window.SharedEvents;
         wsClient.setStatuses(msg.payload.connectionStatus);
         gridSizeSelect.value = String(state.editorPrefs.gridSize || 0);
         aspectRatioSelect.value = state.editorPrefs.aspectRatio || "16:9";
+        syncSafeZoneControls();
         canvasEditor.applyThemeToCanvas(state.appearance.tokens, state.appearance.activeThemeId, state.appearance.customCss || "");
         canvasEditor.applyCanvasRatio();
+        canvasEditor.applyCodecPreview();
         // Флаг блокировки пришёл в снимке: кнопка и классы холста должны
         // совпадать с сохранённым состоянием, а не со стартовым умолчанием.
         canvasEditor.applyLayoutLock(false);
@@ -4777,7 +4816,9 @@ const { EVENT_TYPES } = window.SharedEvents;
         state.layoutLocked = !!msg.payload.layoutLocked;
         gridSizeSelect.value = String(state.editorPrefs.gridSize || 0);
         aspectRatioSelect.value = state.editorPrefs.aspectRatio || "16:9";
+        syncSafeZoneControls();
         canvasEditor.applyCanvasRatio();
+        canvasEditor.applyCodecPreview();
         // Тот же флаг мог прийти и с пульта: кнопка должна это показать.
         canvasEditor.applyLayoutLock();
         break;

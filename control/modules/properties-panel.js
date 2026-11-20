@@ -31,6 +31,10 @@
 
 import { el } from "./dom.js";
 
+// `modules/editor-zones.js` грузится обычным скриптом до этого модуля: так его
+// можно проверить в обычном Jest-наборе, без сборки.
+const Zones = window.ControlZones || { safeZoneRect: () => null, isInsideZone: () => true };
+
 function escapeHtml(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -403,6 +407,10 @@ export function initPropertiesPanel({
     lastSig = sig;
     const def = WIDGET_TYPES[type] || {};
     const config = inst.config || {};
+    // Рамка платформы: если виджет торчит за неё, игрок или мобильный
+    // зритель увидят его обрезанным — об этом лучше узнать в редакторе.
+    const zoneRect = Zones.safeZoneRect(state.editorPrefs.safeZone, state.editorPrefs.aspectRatio);
+    const outsideZone = zoneRect != null && !Zones.isInsideZone(inst, zoneRect);
     // Имя экземпляра важнее названия типа: так две одинаковые композиции
     // различаются в заголовке инспектора.
     propertiesTitle.textContent = config.name || (def.plugin && def.label) || t("widgets." + (def.type || type));
@@ -1021,6 +1029,7 @@ export function initPropertiesPanel({
         <div class="md-field"><label>${t("properties.width")}</label><input type="number" id="pW" value="${round1(inst.w)}"></div>
         <div class="md-field"><label>${t("properties.height")}</label><input type="number" id="pH" value="${round1(inst.h)}"></div>
       </div>
+      ${outsideZone ? `<p class="properties__hint properties__hint--warn">${t("properties.outsideSafeZone")}</p>` : ""}
       ${extraHtml}
       <div class="properties__delete"><button class="md-button md-button--text" id="pDeleteBtn">${ICONS.trash} ${t("common.remove")}</button></div>`;
 

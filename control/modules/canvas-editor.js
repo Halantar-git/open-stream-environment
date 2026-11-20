@@ -30,6 +30,10 @@
 
 import { el } from "./dom.js";
 
+// `modules/editor-zones.js` грузится обычным скриптом до этого модуля: так его
+// можно проверить в обычном Jest-наборе, без сборки.
+const Zones = window.ControlZones || { safeZoneRect: () => null, isInsideZone: () => true };
+
 // Тот же tier-цвет донатов, что у TESO- и UEC-виджетов: сумма красится по
 // размеру доната, а не по акценту темы.
 function donationQualityColor(amount) {
@@ -1802,6 +1806,9 @@ export function initCanvasEditor({
         box.style.height = inst.h + "%";
         box.style.zIndex = inst.z || 0;
         box.style.opacity = !inst.visible ? "0.35" : replaced ? "0.3" : serviceOff ? "0.45" : "1";
+        // Тень под текстом — та же, что в эфире: тумблер в инспекторе должен
+        // менять картинку сразу, иначе его приходится проверять в OBS.
+        box.classList.toggle("has-scrim", inst.config && inst.config.scrim === true);
         if (serviceOff) box.title = t("editor.serviceInactive");
 
         const def = WIDGET_TYPES[effectiveType(inst)] || {};
@@ -1824,6 +1831,8 @@ export function initCanvasEditor({
         attachDragHandlers(box, inst);
         attachResizeHandlers(box, inst);
       });
+    // Холст очищался — слой зоны нужно вернуть поверх виджетов.
+    applySafeZone();
   }
 
   function applySelectionClasses() {
@@ -1902,6 +1911,8 @@ export function initCanvasEditor({
     canvasEl.style.width = Math.round(cw) + "px";
     canvasEl.style.height = Math.round(ch) + "px";
     applyGridToCanvas();
+    // Ширина вертикальной полосы зависит от соотношения холста.
+    applySafeZone();
   }
 
   function applyGridToCanvas() {
@@ -1913,6 +1924,38 @@ export function initCanvasEditor({
       canvasEl.style.setProperty("--grid-x", (size / 100) * w + "px");
       canvasEl.style.setProperty("--grid-y", (size / 100) * h + "px");
     }
+  }
+
+  // ---- безопасные зоны платформ ----
+
+  // Зона — слой поверх виджетов, а не часть раскладки: он не ловит мышь и не
+  // мешает перетаскиванию, а renderCanvas пересобирает его заново, потому что
+  // очищает холст целиком.
+  function applySafeZone() {
+    const rect = Zones.safeZoneRect(state.editorPrefs.safeZone, state.editorPrefs.aspectRatio);
+    const existing = canvasEl.querySelector(".canvas-safe");
+    if (!rect) {
+      if (existing) existing.remove();
+      return;
+    }
+    const layer = existing || canvasEl.appendChild(document.createElement("div"));
+    layer.className = "canvas-safe";
+    layer.innerHTML = "";
+    const box = document.createElement("div");
+    box.className = "canvas-safe__box";
+    box.style.left = rect.left + "%";
+    box.style.top = rect.top + "%";
+    box.style.width = rect.width + "%";
+    box.style.height = rect.height + "%";
+    layer.appendChild(box);
+  }
+
+  // Превью «как после кодека»: стрим идёт в 4:2:0 на 3–6 Мбит/с, и тонкие
+  // линии, мелкий цветной текст и шумной фон теряются именно так. Настоящего
+  // субдискретизирования в CSS нет, поэтому это приближение — лёгкое размытие
+  // и приглушённая насыщенность, но слабые места темы видно сразу.
+  function applyCodecPreview() {
+    canvasEl.classList.toggle("codec-preview", state.editorPrefs.codecPreview === true);
   }
 
   function snapValue(v) {
@@ -2229,5 +2272,16 @@ export function initCanvasEditor({
     true
   );
 
-  return { addWidget, renderCanvas, renderLayers, applyThemeToCanvas, applyCustomCssToCanvas, applyGridToCanvas, applyCanvasRatio, applyLayoutLock };
+  return {
+    addWidget,
+    renderCanvas,
+    renderLayers,
+    applyThemeToCanvas,
+    applyCustomCssToCanvas,
+    applyGridToCanvas,
+    applyCanvasRatio,
+    applyLayoutLock,
+    applySafeZone,
+    applyCodecPreview,
+  };
 }
