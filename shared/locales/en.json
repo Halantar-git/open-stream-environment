@@ -843,7 +843,9 @@
     "retrowave-ticker": "Retrowave ticker",
     "retrowave-tickerDesc": "Neon scrolling stream events with a chamfered edge (Retrowave theme only)",
     "stat": "Counter",
-    "statDesc": "Followers, subscribers or top donation as a badge",
+    "statDesc": "Followers, subscribers or top donation as a bar",
+    "calibration": "Calibration",
+    "calibrationDesc": "OBS capture check: transparency, levels, gradients and chroma",
     "social": "Social banner",
     "socialDesc": "Rotates through your social links",
     "participants": "Giveaway participants",
@@ -1987,6 +1989,7 @@
       "p13": "“Recent events” can become a separate block: the inspector has a Title field and category checkboxes. Check only “Follower” to get latest followers; with nothing checked every event is shown. The same card can serve as latest donations or latest subscriptions.",
       "p14": "The Hype Train widget shows the train level, the bar to the next level, the total and the timer until reset, with the best contribution below. The inspector can hide the timer, the top contribution and the background. While there is no train the widget takes no space on screen — it appears when the train starts and disappears when Twitch ends it. The state lives on the server, so the OBS source can be reloaded mid-train and the widget comes back at once. Tilt and its direction are set in the inspector, like on the other panels.",
             "p15": "Text shadow is a toggle in the inspector of every 2D widget: an outline shadow instead of a plate. It is for chat, ticker and counters that sit straight on the game — on a bright scene unbacked text disappears, while a plate changes the theme's look. Amounts and counters use tabular digits everywhere so they do not jitter on update. 3D widgets have no such toggle: their text is drawn into a canvas and the shadow would not apply.",
+            "p16": "Calibration is a service card for checking the OBS capture chain. It has four blocks: an alpha checkerboard (dirty alpha edges and whether a one-pixel hairline survives), pure R/G/B/Y (how much 4:2:0 eats the chroma), four level patches 0 · 16 · 235 · 255 (if the first two or the last two merge, the chain clips the full range) and a luma scale made of steps and a gradient (banding after encoding). Its colours are fixed and do not follow the theme; it is not meant for air — put it on the scene, check the capture and remove it.",
       "p15": "Goal + Hype Train is one panel for two events: normally it is the donation goal, and when Twitch starts a Hype Train it shows the train level and the bar to the next level for the duration of the train, then returns to the goal. The look comes from the goal of the current theme, so in Terminal it is a terminal window, in Grim HEX neon sectors, in Material You a gradient pill, and so on in every theme — the combo has no design of its own. If the theme has a 3D widget set enabled, the goal is taken from it — the same one the viewer sees on a separate bar. Goal, percentage and background settings are shared with the regular goal; the train timer is toggled separately."
     },
     "alertLayers": {

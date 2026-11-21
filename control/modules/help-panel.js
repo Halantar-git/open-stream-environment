@@ -113,6 +113,7 @@ const SECTIONS = [
       { type: "p", key: "help.widgets.p13" },
       { type: "p", key: "help.widgets.p14" },
       { type: "p", key: "help.widgets.p15" },
+      { type: "p", key: "help.widgets.p16" },
     ],
   },
   {

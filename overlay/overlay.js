@@ -433,6 +433,7 @@
   manager.register("sf-ticker", OW.WidgetTicker);
   manager.register("terminal-ticker", OW.WidgetTerminalTicker);
   manager.register("stat", OW.StatWidget);
+  manager.register("calibration", OW.WidgetCalibration);
   manager.register("social", OW.SocialWidget);
   manager.register("participants", OW.ParticipantsWidget);
   manager.register("timer", OW.TimerWidget);

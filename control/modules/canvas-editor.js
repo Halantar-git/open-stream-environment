@@ -321,6 +321,30 @@ export function initCanvasEditor({
     </div>`;
   }
 
+  // Превью калибровочной карточки. Собирается из тех же классов, что и в эфире
+  // (`shared/widgets.css`), поэтому цвета и шаг ступеней совпадают; в редакторе
+  // важно узнать виджет и не спутать его с обычной плашкой.
+  function calibrationPreview() {
+    const chroma = ["#ff0000", "#00ff00", "#0000ff", "#ffff00"]
+      .map((color) => `<i style="background:${color}"></i>`)
+      .join("");
+    const levels = ["#000000", "#101010", "#ebebeb", "#ffffff"]
+      .map((color) => `<i style="background:${color}"></i>`)
+      .join("");
+    const steps = [0, 36, 73, 109, 146, 182, 219, 255]
+      .map((value) => `<i style="background:#${value.toString(16).padStart(2, "0").repeat(3)}"></i>`)
+      .join("");
+    return `<div class="widget-calib">
+      <div class="widget-calib__head">CALIBRATION</div>
+      <div class="widget-calib__grid">
+        <div class="widget-calib__cell"><div class="widget-calib__checker"></div><span class="widget-calib__cap">ALPHA</span></div>
+        <div class="widget-calib__cell"><div class="widget-calib__chroma">${chroma}</div><span class="widget-calib__cap">CHROMA</span></div>
+        <div class="widget-calib__cell"><div class="widget-calib__levels">${levels}</div><span class="widget-calib__cap">LEVELS</span></div>
+        <div class="widget-calib__cell"><div class="widget-calib__luma"><div class="widget-calib__ramp"></div><div class="widget-calib__steps">${steps}</div></div><span class="widget-calib__cap">LUMA</span></div>
+      </div>
+    </div>`;
+  }
+
   function tickerPreview(is3d, terminal) {
     const label = escapeHtml(t("ticker.label"));
     const sep = terminal ? "|" : "◆";
@@ -449,6 +473,8 @@ export function initCanvasEditor({
       return tickerPreview(previewType !== "ticker", previewType === "terminal-ticker");
     }
     switch (previewType) {
+      case "calibration":
+        return calibrationPreview();
       case "goal": {
         const pct = state.goal.target ? Math.min(100, Math.round((state.goal.current / state.goal.target) * 100)) : 0;
         const noBg = config.showBackground === false ? " widget-goal--no-bg" : "";

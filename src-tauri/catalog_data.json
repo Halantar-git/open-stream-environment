@@ -1,5 +1,5 @@
 {
-  "sourceHash": "c0b182ed8f0d934a",
+  "sourceHash": "4ae2f393e580ad83",
   "widgetTypes": {
     "alerts": {
       "type": "alerts",
@@ -297,6 +297,21 @@
         "js": "",
         "embedUrl": ""
       }
+    },
+    "calibration": {
+      "type": "calibration",
+      "label": "Калибровка",
+      "description": "Проверка захвата: прозрачность, уровни, градиенты",
+      "icon": "widgetCalibration",
+      "defaultGeometry": {
+        "x": 34,
+        "y": 30,
+        "w": 32,
+        "h": 34
+      },
+      "minW": 14,
+      "minH": 12,
+      "defaultConfig": {}
     },
     "stat": {
       "type": "stat",

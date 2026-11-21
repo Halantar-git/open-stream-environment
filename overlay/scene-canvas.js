@@ -230,6 +230,7 @@
       "sf-ticker": OW.WidgetTicker,
       "terminal-ticker": OW.WidgetTerminalTicker,
       stat: OW.StatWidget,
+      calibration: OW.WidgetCalibration,
       social: OW.SocialWidget,
       participants: OW.ParticipantsWidget,
       timer: OW.TimerWidget,

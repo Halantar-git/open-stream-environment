@@ -303,6 +303,18 @@
         embedUrl: "",
       },
     },
+    calibration: {
+      type: "calibration",
+      label: "Калибровка",
+      description: "Проверка захвата: прозрачность, уровни, градиенты",
+      icon: "widgetCalibration",
+      // Служебная карточка: ни сервисов, ни темы — доступна всегда и
+      // проверяет тракт, а не украшает кадр.
+      defaultGeometry: { x: 34, y: 30, w: 32, h: 34 },
+      minW: 14,
+      minH: 12,
+      defaultConfig: {},
+    },
     stat: {
       type: "stat",
       label: "Счётчик",

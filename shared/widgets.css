@@ -4396,3 +4396,124 @@
   height: 100%;
   display: block;
 }
+
+/* ---------- Calibration card (служебный виджет проверки захвата) ---------- */
+/*
+  Цвета и размеры здесь не тематические и не настраиваются: карточка измеряет
+  тракт, а не украшает кадр. Шахматка и ступени должны быть ровно такими,
+  какими уйдут в эфир.
+*/
+.widget-calib {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2%;
+  padding: 3%;
+  background: rgba(0, 0, 0, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 4px;
+  font-family: var(--font-mono, monospace);
+  color: #ffffff;
+  overflow: hidden;
+}
+.widget-calib__head {
+  font-size: clamp(7px, 2.4cqw, 13px);
+  letter-spacing: 0.12em;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+.widget-calib__grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 3%;
+}
+.widget-calib__cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.widget-calib__cap {
+  position: absolute;
+  left: 3px;
+  top: 2px;
+  font-size: clamp(6px, 1.9cqw, 10px);
+  color: #ffffff;
+  text-shadow: 0 0 3px #000000, 0 0 2px #000000;
+  white-space: nowrap;
+}
+.widget-calib__checker {
+  position: absolute;
+  inset: 0;
+  background-image: repeating-conic-gradient(#4a4a4a 0% 25%, #d8d8d8 0% 50%);
+  background-size: 12.5% 25%;
+}
+/* Кольцо и волосок поверх шахматки: на них видна кайма от альфы. */
+.widget-calib__checker::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+}
+.widget-calib__checker::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.8);
+}
+.widget-calib__chroma {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+.widget-calib__chroma i,
+.widget-calib__levels i {
+  display: block;
+}
+.widget-calib__levels {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: 1fr auto;
+}
+.widget-calib__levels span {
+  font-size: clamp(5px, 1.6cqw, 8px);
+  line-height: 1.2;
+  text-align: center;
+  color: #ffffff;
+  background: rgba(0, 0, 0, 0.55);
+}
+.widget-calib__luma {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.widget-calib__ramp {
+  flex: 1;
+  background: linear-gradient(90deg, #000000, #ffffff);
+}
+.widget-calib__steps {
+  flex: 1;
+  display: flex;
+}
+.widget-calib__steps i {
+  flex: 1;
+}
