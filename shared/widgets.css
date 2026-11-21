@@ -1082,17 +1082,65 @@
 [data-decoration="retrowave"] .widget-custom.has-card,
 [data-decoration="retrowave"] .widget-stat,
 [data-decoration="retrowave"] .widget-social,
-[data-decoration="retrowave"] .widget-death {
+[data-decoration="retrowave"] .widget-death,
+.retrowave-surface {
   position: relative;
+  /*
+    Слои сверху вниз: блик по верхней кромке, четыре угловые скобки, затем
+    сетка. Скобки рисуются штрихами в 2px, а не в пиксель: после 4:2:0
+    волосок исчезает, и рамка читается только по скошенному углу. Градиентные
+    лучи в углах дают «HUD-рамку» без единого лишнего элемента в разметке.
+  */
   background-image:
+    /* Стеклянный блик: большой плавный градиент, полосить в 8 битах нечему. */
+    linear-gradient(115deg, rgba(255, 255, 255, 0.06) 0 14%, rgba(255, 255, 255, 0) 46%),
+    /* Правый верхний угол — циан. */
+    linear-gradient(270deg, rgba(45, 226, 230, 0.95), rgba(45, 226, 230, 0) 100%),
+    linear-gradient(180deg, rgba(45, 226, 230, 0.95), rgba(45, 226, 230, 0) 100%),
+    /* Левый нижний угол — тоже циан: три угла светятся, четвёртый — срез. */
+    linear-gradient(90deg, rgba(45, 226, 230, 0.95), rgba(45, 226, 230, 0) 100%),
+    linear-gradient(0deg, rgba(45, 226, 230, 0.95), rgba(45, 226, 230, 0) 100%),
+    /* Правый нижний угол — магента. */
+    linear-gradient(270deg, rgba(255, 45, 149, 0.95), rgba(255, 45, 149, 0) 100%),
+    linear-gradient(0deg, rgba(255, 45, 149, 0.95), rgba(255, 45, 149, 0) 100%),
+    /* Сетка горизонта и вертикали. */
     repeating-linear-gradient(90deg, rgba(45, 226, 230, 0.055) 0 1px, transparent 1px 34px),
     repeating-linear-gradient(0deg, rgba(255, 45, 149, 0.045) 0 1px, transparent 1px 34px);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat;
+  /*
+    Скобки отступают на 3px от границы: вровень с ней они просто утолщали
+    рамку и читались как брак, а с отступом это второй контур поверх неё.
+  */
+  background-size:
+    auto,
+    26% 2px,
+    2px 26%,
+    26% 2px,
+    2px 26%,
+    26% 2px,
+    2px 26%,
+    34px 34px,
+    34px 34px;
+  background-position:
+    left top,
+    right 3px top 3px,
+    right 3px top 3px,
+    left 3px bottom 3px,
+    left 3px bottom 3px,
+    right 3px bottom 3px,
+    right 3px bottom 3px,
+    left top,
+    left top;
   /* Неоновый ореол темы + внутренний кант: раньше правило перекрывало
      box-shadow целиком и панели оставались без внешнего свечения. */
   box-shadow:
     var(--panel-glow),
     inset 0 0 0 1px rgba(45, 226, 230, 0.16);
 }
+
+/* Скошенная кромка: не один цвет, а хром — циан сверху, магента в середине,
+   тёплый янтарь у низа. Пульсация очень мягкая: панель должна дышать, а не
+   мигать. Движение уважает системную настройку. */
 [data-decoration="retrowave"] .widget-alert::before,
 [data-decoration="retrowave"] .widget-goal::before,
 [data-decoration="retrowave"] .widget-recent::before,
@@ -1100,15 +1148,42 @@
 [data-decoration="retrowave"] .widget-custom.has-card::before,
 [data-decoration="retrowave"] .widget-stat::before,
 [data-decoration="retrowave"] .widget-social::before,
-[data-decoration="retrowave"] .widget-death::before {
+[data-decoration="retrowave"] .widget-death::before,
+.retrowave-surface::before {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
   clip-path: polygon(26px 0, 27px 0, 1px 100%, 0 100%);
-  background: var(--md-primary);
+  background: linear-gradient(180deg, var(--md-secondary), var(--md-primary) 46%, var(--md-tertiary));
   filter: drop-shadow(0 0 3px rgba(45, 226, 230, 0.55)) drop-shadow(0 0 7px rgba(255, 45, 149, 0.28));
   opacity: 0.85;
+  animation: rw-edge-pulse 4.6s ease-in-out infinite;
+}
+
+@keyframes rw-edge-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 0.98;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-decoration="retrowave"] .widget-alert::before,
+  [data-decoration="retrowave"] .widget-goal::before,
+  [data-decoration="retrowave"] .widget-recent::before,
+  [data-decoration="retrowave"] .widget-participants::before,
+  [data-decoration="retrowave"] .widget-custom.has-card::before,
+  [data-decoration="retrowave"] .widget-stat::before,
+  [data-decoration="retrowave"] .widget-social::before,
+  [data-decoration="retrowave"] .widget-death::before,
+  .retrowave-surface::before {
+    animation: none;
+    opacity: 0.85;
+  }
 }
 
 /* Неоновые канты по верхней и нижней кромке: короткие градиентные штрихи
@@ -1130,7 +1205,9 @@
     linear-gradient(90deg, rgba(45, 226, 230, 0.95), rgba(255, 45, 149, 0.85) 62%, transparent),
     linear-gradient(270deg, rgba(255, 45, 149, 0.95), rgba(45, 226, 230, 0.8) 62%, transparent);
   background-repeat: no-repeat;
-  background-size: 38% 1px, 38% 1px;
+  /* Штрихи в 2px: волосок в пиксель после сжатия пропадал, и панель
+     теряла верхний и нижний кант, оставаясь только с косой кромкой. */
+  background-size: 42% 2px, 42% 2px;
   background-position: top 0 left 0, bottom 0 right 0;
   filter: drop-shadow(0 0 4px rgba(255, 45, 149, 0.45));
   opacity: 0.55;
@@ -1185,24 +1262,9 @@
 }
 
 /* 3D-виджеты Retrowave (цель, чат, алерт) собирают панель из токенов темы
-   в JS, а сетку и неоновую косую кромку берут отсюда — так все три панели
-   выглядят одинаково без дублирования разметки в каждом виджете. */
-.retrowave-surface {
-  position: relative;
-  background-image:
-    repeating-linear-gradient(90deg, rgba(45, 226, 230, 0.055) 0 1px, transparent 1px 32px),
-    repeating-linear-gradient(0deg, rgba(255, 45, 149, 0.045) 0 1px, transparent 1px 32px);
-}
-.retrowave-surface::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  clip-path: polygon(26px 0, 27px 0, 1px 100%, 0 100%);
-  background: var(--md-primary);
-  filter: drop-shadow(0 0 3px rgba(45, 226, 230, 0.55)) drop-shadow(0 0 7px rgba(255, 45, 149, 0.28));
-  opacity: 0.85;
-}
+   в JS, а сетку, угловые скобки и неоновую косую кромку берут из общего
+   правила выше — так все панели выглядят одинаково без дублирования
+   разметки в каждом виджете. Здесь остаётся только своя геометрия. */
 
 /* Высокая панель чата: кромка мягче, иначе она подходит к первым строкам. */
 .retrowave-chat-surface::before {
