@@ -160,7 +160,7 @@ html, body { margin: 0; height: 100%; background: var(--md-surface-dim); color: 
 .widget-tooltip__desc { font-family: var(--font-body); font-size: 11.5px; line-height: 1.4; color: var(--md-on-surface-variant); }
 
 /* ---------- Canvas ---------- */
-.canvas-area { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.canvas-area { flex: 1; display: flex; flex-direction: column; min-width: 0; container-type: inline-size; }
 .canvas-wrap {
   flex: 1;
   display: flex;
@@ -185,7 +185,27 @@ html, body { margin: 0; height: 100%; background: var(--md-surface-dim); color: 
   background-position: center;
   background-repeat: no-repeat;
 }
-.canvas-toolbar { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; row-gap: 8px; padding: 10px 16px; border-top: 1px solid var(--md-outline-variant); background: var(--md-surface-container-low); }
+.canvas-toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-container-low);
+  /* Тулбар всегда одной строкой: канвас не должен терять высоту из-за
+     переносов. Если места совсем нет — прокрутка, а не вторая строка. */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--md-outline-variant) transparent;
+}
+.canvas-toolbar::-webkit-scrollbar { height: 6px; }
+.canvas-toolbar::-webkit-scrollbar-thumb {
+  background: var(--md-outline-variant);
+  border-radius: 999px;
+}
 .canvas-toolbar__url { font-family: var(--font-mono); font-size: 12px; color: var(--md-on-surface-variant); background: var(--md-surface-container-highest); padding: 7px 10px; border-radius: var(--shape-sm); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .canvas-widget { position: absolute; cursor: grab; outline: 1px dashed transparent; border-radius: var(--shape-sm); }
@@ -433,6 +453,20 @@ html, body { margin: 0; height: 100%; background: var(--md-surface-dim); color: 
   padding: 5px 10px;
   white-space: nowrap;
 }
+/* Счётчик 3D — первое, чем можно пожертвовать, чтобы тулбар остался в одну
+   строку; подсказка «3D-анимация» всё равно живёт в title. */
+@container (max-width: 1180px) {
+  .canvas-toolbar__perf { display: none; }
+}
+
+/* Следом уходят подписи у селектов: сами селекты короткие и читаются по
+   значению, а те же слова остаются в подсказках. Так тулбар опускается на
+   строку без скролла на обычном ноутбучном экране. */
+@container (max-width: 1060px) {
+  .canvas-toolbar__grid > span { display: none; }
+  .canvas-toolbar { gap: 8px; }
+  #layoutPresetSelect { min-width: 84px; }
+}
 .canvas-toolbar__perf.is-heavy {
   color: var(--md-error);
   border-color: var(--md-error);
@@ -448,8 +482,10 @@ html, body { margin: 0; height: 100%; background: var(--md-surface-dim); color: 
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--shape-sm);
   padding: 6px 8px;
-  width: 160px;
-  flex-shrink: 1;
+  /* Поле имени сжимается первым: цепочка «сохранить» остаётся на виду. */
+  flex: 1 1 140px;
+  width: auto;
+  min-width: 64px;
 }
 .canvas.show-grid {
   background-image:
