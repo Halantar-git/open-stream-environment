@@ -435,7 +435,9 @@
             </select>
           </label>
           <input type="text" id="layoutPresetName" data-i18n-placeholder="presets.promptName" placeholder="Название пресета" autocomplete="off" />
-          <button class="md-button md-button--tonal" id="saveLayoutPresetBtn" data-i18n="presets.save">Сохранить</button>
+          <button class="md-button md-button--tonal canvas-icon-btn" id="saveLayoutPresetBtn" type="button" data-i18n-title="presets.saveHint" title="Сохранить пресет раскладки">
+            <span class="canvas-icon-btn__icon" id="saveLayoutPresetIcon" aria-hidden="true"></span>
+          </button>
           <button class="md-button md-button--tonal" id="deleteLayoutPresetBtn" data-i18n="presets.delete" hidden>Удалить</button>
           <span class="canvas-toolbar__perf" id="sceneBudget" data-i18n-title="editor.perfHint" hidden></span>
         </div>

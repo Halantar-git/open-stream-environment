@@ -3820,6 +3820,11 @@ const { EVENT_TYPES } = window.SharedEvents;
   }
 
   if (saveLayoutPresetBtn) {
+    // Кнопка-иконка: рядом с полем имени слово «Сохранить» занимало место,
+    // которого в тулбаре не хватает; смысл читается по диску и подсказке.
+    const saveLayoutPresetIcon = document.getElementById("saveLayoutPresetIcon");
+    if (saveLayoutPresetIcon) saveLayoutPresetIcon.innerHTML = ICONS.save;
+
     const createFromName = () => {
       // Создание нового пресета по имени (без дублей названий).
       const clean = layoutPresetName ? String(layoutPresetName.value).trim() : "";

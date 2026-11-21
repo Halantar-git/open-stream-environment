@@ -528,6 +528,9 @@ html, body { margin: 0; height: 100%; background: var(--md-surface-dim); color: 
 .canvas-toolbar .md-button { flex-shrink: 0; white-space: nowrap; }
 .md-button:disabled { opacity: 0.5; cursor: not-allowed; }
 .canvas-lock { display: inline-flex; align-items: center; gap: 6px; }
+.canvas-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; }
+.canvas-icon-btn__icon { width: 16px; height: 16px; display: inline-flex; }
+.canvas-icon-btn__icon svg { width: 100%; height: 100%; display: block; }
 .canvas-lock__icon { width: 16px; height: 16px; display: inline-flex; }
 .canvas-lock__icon svg { width: 100%; height: 100%; display: block; }
 .canvas-lock.is-on {

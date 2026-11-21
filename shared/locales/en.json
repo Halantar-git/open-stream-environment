@@ -578,6 +578,7 @@
     "title": "Presets",
     "placeholder": "—",
     "save": "Save",
+    "saveHint": "Save layout preset",
     "delete": "Delete",
     "promptName": "Preset name",
     "deleteConfirm": "Delete preset \"{{name}}\"?",
@@ -2013,7 +2014,7 @@
       "title": "Layout presets",
       "p1": "The Presets block in the toolbar under the canvas saves the current widget layout under a name for quick layout switching.",
       "p2": "A preset also saves the active 2D/3D themes, so loading one brings back its 3D widgets automatically.",
-      "p3": "Save overwrites the selected preset or creates a new one from the entered name; Delete removes a preset. Presets live in local-db.json and don't touch other settings."
+      "p3": "The disk button saves: it overwrites the selected preset, or creates a new one from the entered name. Delete removes a preset. Presets live in local-db.json and don't touch other settings."
     },
     "pollpresets": {
       "title": "Poll presets",
