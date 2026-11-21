@@ -627,15 +627,40 @@
     }
   }
 
+  /*
+    Звук композиции приглушает музыку из доната: см. `overlay/audio-mix.js`.
+    Захват живёт на самом медиаэлементе, иначе пауза, повтор и удаление алерта
+    копили бы его и музыка осталась бы тихой. Без микса (панель предпросмотра)
+    функция ничего не делает.
+  */
+  function duckMusic(media) {
+    const mix = typeof window !== "undefined" ? window.OSEAudioMix : null;
+    if (!mix || !media || media._releaseDuck) return;
+    media._releaseDuck = mix.hold();
+    const release = () => {
+      if (media._releaseDuck) {
+        media._releaseDuck();
+        media._releaseDuck = null;
+      }
+    };
+    media.addEventListener("ended", release);
+    media.addEventListener("error", release);
+  }
+
   function pauseMedia(media) {
     try {
       media.pause();
     } catch (_) {
       /* проигрыватель мог быть уже уничтожен */
     }
+    if (media._releaseDuck) {
+      media._releaseDuck();
+      media._releaseDuck = null;
+    }
   }
 
   function playVideo(video) {
+    if (video && !video.muted) duckMusic(video);
     playMedia(video);
   }
 
@@ -644,6 +669,7 @@
   }
 
   function playAudio(audio) {
+    duckMusic(audio);
     playMedia(audio);
   }
 

@@ -124,6 +124,21 @@
     return alert.message ? `${intro}. ${alert.message}` : intro;
   }
 
+  // Голос в эфире приглушает музыку (`overlay/audio-mix.js`). Возвращает
+  // идемпотентное освобождение; без микса — пустую функцию.
+  function duckMusic() {
+    const mix = typeof window !== "undefined" ? window.OSEAudioMix : null;
+    return mix ? mix.hold() : () => {};
+  }
+
+  // Захват с отступным таймером: `onend`/`onerror` у `speechSynthesis`
+  // приходят не во всех сборках, а музыка не должна остаться тихой.
+  function duckMusicFor(ms) {
+    const release = duckMusic();
+    setTimeout(release, Math.max(1000, Math.round(ms)));
+    return release;
+  }
+
   function pickTtsVoice() {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
     const voices = window.speechSynthesis.getVoices() || [];
@@ -148,6 +163,11 @@
       u.rate = Math.max(0.5, Math.min(2, Number(state.tts.rate) || 1));
       const voice = pickTtsVoice();
       if (voice) u.voice = voice;
+      // Речь идёт около семи символов в секунду; запас сверху — на паузы и
+      // задержку старта, а отступной таймер внутри гарантирует возврат музыки.
+      const release = duckMusicFor(2500 + text.length * 90);
+      u.onend = release;
+      u.onerror = release;
       window.speechSynthesis.speak(u);
     } catch (_) {
       /* speech unavailable */
@@ -167,6 +187,9 @@
       u.rate = Math.max(0.5, Math.min(2, Number(state.tts.rate) || 1));
       const voice = pickTtsVoice();
       if (voice) u.voice = voice;
+      const release = duckMusicFor(2500 + String(text).length * 90);
+      u.onend = release;
+      u.onerror = release;
       window.speechSynthesis.speak(u);
     } catch (_) {
       /* speech unavailable */
@@ -185,6 +208,12 @@
     try {
       const audio = new Audio(voiceUrl);
       audio.volume = Math.max(0, Math.min(1, Number(dv.volume) || 0.9));
+      // Озвучка сервиса — тоже голос в эфире: музыка уходит вниз, пока файл
+      // не закончится; отступной таймер — на случай, если события не придут.
+      const release = duckMusic();
+      audio.addEventListener("ended", release);
+      audio.addEventListener("error", release);
+      setTimeout(release, 60000);
       const started = audio.play();
       if (started && typeof started.catch === "function") started.catch(() => {});
     } catch (_) {

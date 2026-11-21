@@ -1351,7 +1351,15 @@
       defaultGeometry: { x: 34, y: 90, w: 32, h: 5 },
       minW: 16,
       minH: 4,
-      defaultConfig: { autoplay: true, queue: true, volume: 1, perspective: 0, perspectiveDirection: "left" },
+      defaultConfig: {
+        autoplay: true,
+        queue: true,
+        volume: 1,
+        // Голос в эфире приглушает трек: без этого озвучка доната тонет в музыке.
+        duck: true,
+        perspective: 0,
+        perspectiveDirection: "left",
+      },
     },
   };
 

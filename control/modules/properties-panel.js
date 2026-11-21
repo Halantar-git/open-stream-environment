@@ -930,6 +930,8 @@ export function initPropertiesPanel({
         <p class="properties__hint">${t("properties.musicDonatexHint")}</p>
         <div class="properties__toggle-row"><label>${t("properties.musicAutoplay")}</label>${switchHtml("pMusicAutoplay", config.autoplay !== false)}</div>
         <div class="properties__toggle-row"><label>${t("properties.queue")}</label>${switchHtml("pMusicQueue", config.queue !== false)}</div>
+        <div class="properties__toggle-row"><label>${t("properties.musicDuck")}</label>${switchHtml("pMusicDuck", config.duck !== false)}</div>
+        <p class="properties__hint">${t("properties.musicDuckHint")}</p>
         <div class="md-field"><label>${t("properties.perspective")}: <span id="pPerspectiveValue">${config.perspective || 0}</span></label><input type="range" id="pPerspective" min="0" max="100" step="1" value="${config.perspective || 0}"></div>
         <div class="md-field"><label>${t("properties.perspectiveDirection")}</label>
           <select id="pPerspectiveDirection">
@@ -1536,6 +1538,7 @@ export function initPropertiesPanel({
     } else if (inst.type === "music") {
       wireSwitch(propertiesEl.querySelector("#pMusicAutoplay"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { autoplay: on } } }));
       wireSwitch(propertiesEl.querySelector("#pMusicQueue"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { queue: on } } }));
+      wireSwitch(propertiesEl.querySelector("#pMusicDuck"), (on) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config: { duck: on } } }));
       const musicPerspective = propertiesEl.querySelector("#pPerspective");
       if (musicPerspective) {
         musicPerspective.addEventListener("input", (e) => {

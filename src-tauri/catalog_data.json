@@ -1,5 +1,5 @@
 {
-  "sourceHash": "4ae2f393e580ad83",
+  "sourceHash": "f9650e4f1e69290b",
   "widgetTypes": {
     "alerts": {
       "type": "alerts",
@@ -2418,6 +2418,7 @@
         "autoplay": true,
         "queue": true,
         "volume": 1,
+        "duck": true,
         "perspective": 0,
         "perspectiveDirection": "left"
       }

@@ -53,6 +53,9 @@
         } catch (_) {
           /* ignore */
         }
+        // Долг приглушения снимается и при размонтировании: иначе музыка
+        // осталась бы тихой до перезагрузки источника.
+        if (a._releaseDuck) a._releaseDuck();
       }
       this.activeAudios = [];
       this.queue = [];
@@ -77,6 +80,9 @@
       }
       const audio = new Audio(resolveMediaUrl(sound.audioFile));
       audio.volume = typeof state.soundboardConfig.volume === "number" ? state.soundboardConfig.volume : 0.8;
+      // Шумотека говорит через эфир — музыка из доната в это время уходит вниз.
+      const mix = typeof window !== "undefined" ? window.OSEAudioMix : null;
+      audio._releaseDuck = mix ? mix.hold() : null;
       this.activeAudios.push(audio);
 
       audio.addEventListener("ended", () => this.finishAudio(audio, onEnded));
@@ -92,6 +98,10 @@
       const i = this.activeAudios.indexOf(audio);
       if (i < 0) return;
       this.activeAudios.splice(i, 1);
+      if (audio._releaseDuck) {
+        audio._releaseDuck();
+        audio._releaseDuck = null;
+      }
       if (onEnded) onEnded();
     }
 

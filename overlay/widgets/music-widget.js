@@ -49,6 +49,12 @@
     return Math.max(0, Math.min(1, number));
   }
 
+  // Микс приглушения живёт в оверлее; в панели предпросмотра его может
+  // не быть — тогда трек играет как задано.
+  function audioMix() {
+    return typeof window !== "undefined" ? window.OSEAudioMix : null;
+  }
+
   /// Ссылка, которую можно отдать в `Audio`: http/https или файл из медиатеки
   /// (`media/…`, его раскрывает `resolveMediaUrl`). Прочие схемы
   /// (`javascript:`, `file:`) в источник звука не отдаём.
@@ -90,10 +96,22 @@
         if (this.current) this.renderMeta(this.current);
         else this.renderIdle();
       });
+      // Голос (TTS, озвучка сервиса, алерт) приглушает трек — подписка живёт
+      // столько же, сколько виджет.
+      const mix = audioMix();
+      this._unsink = mix
+        ? mix.registerSink(() => {
+            this._applyVolume();
+          })
+        : null;
       this.renderIdle();
     }
 
     onUnmount() {
+      if (this._unsink) {
+        this._unsink();
+        this._unsink = null;
+      }
       this.stopPlayback();
       this.removeDonatexWidget();
       this.current = null;
@@ -115,8 +133,18 @@
       // Со ссылкой на виджет DonateX трек играет их страница: свой звук и
       // таймер выключаем, а строку дальше ведёт опрос текущего трека.
       if (this.donatexWidgetUrl() && this.current) this.showTrack(this.current);
-      if (this._audio) this._audio.volume = clamp01(this.config.volume, 1);
+      this._applyVolume();
       if (this.current) this.renderMeta(this.current);
+    }
+
+    // Громкость трека — заданная в инспекторе, умноженная на текущее
+    // приглушение. `duck: false` в настройках оставляет трек громким под
+    // озвучкой: иногда это и нужно — например, когда под музыку идёт чат.
+    _applyVolume() {
+      if (!this._audio) return;
+      const mix = audioMix();
+      const ducked = this.config.duck === false || !mix ? 1 : mix.ducking();
+      this._audio.volume = clamp01(clamp01(this.config.volume, 1) * ducked, 1);
     }
 
     // Наклон как у остальных виджетов: `perspective` 0–100 и направление,
@@ -348,6 +376,7 @@
       }
       audio.volume = clamp01(this.config.volume, 1);
       this._audio = audio;
+      this._applyVolume();
       audio.addEventListener("ended", () => {
         if (this._audio === audio) this.idle();
       });
