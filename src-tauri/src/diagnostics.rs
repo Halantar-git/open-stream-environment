@@ -3452,7 +3452,8 @@ fn publish_alert_static(
     let mut with_duration = alert.clone();
     if let Value::Object(map) = &mut with_duration {
         let kind = map.get("kind").and_then(Value::as_str).unwrap_or("follow");
-        let duration = crate::protocol::alert_duration_ms(kind).unwrap_or(5000);
+        let message = map.get("message").and_then(Value::as_str).unwrap_or("");
+        let duration = crate::protocol::alert_duration_for(kind, message);
         map.entry("durationMs".to_string())
             .or_insert(Value::from(duration));
     }

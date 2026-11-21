@@ -447,7 +447,12 @@ pub fn handle_message(
                     .and_then(Value::as_str)
                     .unwrap_or("follow")
                     .to_string();
-                let duration = crate::protocol::alert_duration_ms(&kind).unwrap_or(5000);
+                let message = map
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let duration = crate::protocol::alert_duration_for(&kind, &message);
                 map.entry("durationMs".to_string())
                     .or_insert(Value::from(duration));
             }

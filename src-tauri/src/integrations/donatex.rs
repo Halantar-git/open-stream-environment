@@ -545,6 +545,9 @@ async fn handle_invocation(
                 .trim()
                 .to_string();
             if !reply.is_empty() && ai_alert() {
+                // Длинная реплика персонажа висит дольше: читать её быстрее
+                // ~18 символов в секунду зритель не успевает.
+                let duration = crate::protocol::alert_duration_for("ai", &reply);
                 emit(bus_event(
                     "alert",
                     json!({
@@ -552,7 +555,7 @@ async fn handle_invocation(
                         "user": alert.get("user").cloned().unwrap_or(Value::Null),
                         "characterName": event.get("characterName").cloned().unwrap_or(Value::Null),
                         "message": reply,
-                        "durationMs": 7000,
+                        "durationMs": duration,
                     }),
                 ));
             }

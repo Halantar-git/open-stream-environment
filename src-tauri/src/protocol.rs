@@ -270,6 +270,29 @@ pub fn alert_duration_ms(kind: &str) -> Option<i64> {
         .map(|(_, ms)| *ms)
 }
 
+/// Запас на «прочитать»: начало показа плюс время на текст.
+const READ_START_MS: i64 = 3000;
+/// 55 мс на символ — это около 18 символов в секунду; быстрее зритель не
+/// успевает прочитать донат, а медленнее карточка висит без пользы.
+const READ_MS_PER_CHAR: i64 = 55;
+/// Дольше двадцати секунд не держим даже длинное пожелание: очередь встанет.
+const MAX_ALERT_MS: i64 = 20_000;
+/// Вид без записи в таблице живёт как обычный алерт.
+const DEFAULT_ALERT_MS: i64 = 5000;
+
+/// Сколько держать алерт с учётом текста.
+///
+/// База берётся из таблицы видов (донат — семь секунд), но длинное пожелание
+/// растягивает показ: раньше сообщение на пол-экрана исчезало за те же пять
+/// секунд, что и «спасибо!». Короткий текст ничего не меняет — база больше
+/// расчётного чтения.
+pub fn alert_duration_for(kind: &str, message: &str) -> i64 {
+    let base = alert_duration_ms(kind).unwrap_or(DEFAULT_ALERT_MS);
+    let chars = message.trim().chars().count() as i64;
+    let reading = READ_START_MS + chars * READ_MS_PER_CHAR;
+    base.max(reading).min(MAX_ALERT_MS)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -374,6 +397,27 @@ mod tests {
         assert_eq!(alert_duration_ms("donation"), Some(7000));
         assert_eq!(alert_duration_ms("wheel_winner"), Some(8000));
         assert_eq!(alert_duration_ms("unknown"), None);
+    }
+
+    #[test]
+    fn a_long_message_keeps_the_alert_on_screen() {
+        // Короткий текст — база по виду: расчётное чтение меньше.
+        assert_eq!(alert_duration_for("donation", "Спасибо!"), 7000);
+        assert_eq!(alert_duration_for("donation", ""), 7000);
+        // 100 символов: 3000 + 100×55 = 8500 — больше базы.
+        assert_eq!(alert_duration_for("donation", &"a".repeat(100)), 8500);
+        // Очень длинный текст упирается в потолок, чтобы очередь не встала.
+        assert_eq!(
+            alert_duration_for("donation", &"a".repeat(1000)),
+            MAX_ALERT_MS
+        );
+        // Неизвестный вид получает базовые пять секунд, а не ноль.
+        assert_eq!(alert_duration_for("unknown", ""), DEFAULT_ALERT_MS);
+        // Пробелы по краям не считаются за чтение.
+        assert_eq!(
+            alert_duration_for("donation", "  Спасибо!  "),
+            alert_duration_for("donation", "Спасибо!")
+        );
     }
 
     #[test]

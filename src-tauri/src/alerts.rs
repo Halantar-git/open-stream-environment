@@ -40,9 +40,6 @@ use crate::storage::history::{js_key, js_number_or_zero, js_truthy, number_value
 /// алерт начнётся поверх уезжающего.
 pub const TAIL_MS: u64 = 400;
 
-/// Длительность алерта, если её не дали вместе с ним.
-const DEFAULT_DURATION_MS: u64 = 5000;
-
 /// Часы — подменяются в тестах, чтобы окна и паузы проверялись без ожидания.
 pub type ClockFn = dyn Fn() -> i64 + Send + Sync + 'static;
 
@@ -542,13 +539,25 @@ impl AlertQueue {
 
         let at = (self.clock)();
         state.seq += 1;
+        // Длительность: явная из кадра, иначе по виду и объёму текста — тот же
+        // расчёт, что в `publish_alert_static`, чтобы очередь не расходилась с
+        // виджетом, который уже показывает карточку.
+        let message = text_or(alert.get("message"), "");
+        let duration = {
+            let explicit = js_number_or_zero(alert.get("durationMs"));
+            if explicit > 0.0 {
+                explicit as u64
+            } else {
+                crate::protocol::alert_duration_for(&kind, &message).max(0) as u64
+            }
+        };
         let item = Item {
             id: format!("al-{}", state.seq),
             kind,
             user: text_or(alert.get("user"), ""),
             amount,
             currency: truthy(alert.get("currency")),
-            message: text_or(alert.get("message"), ""),
+            message,
             count: js_number_or_zero(alert.get("count")).max(0.0) as u64,
             tier: truthy(alert.get("tier")),
             months: alert.get("months").and_then(Value::as_f64),
@@ -561,7 +570,7 @@ impl AlertQueue {
                 .get("sourceId")
                 .filter(|value| !value.is_null())
                 .map(js_key),
-            duration_ms: duration_ms(alert.get("durationMs")),
+            duration_ms: duration,
             queued_at: at,
             started_at: None,
         };
@@ -764,16 +773,6 @@ fn truthy(value: Option<&Value>) -> Option<Value> {
         value.cloned()
     } else {
         None
-    }
-}
-
-/// `Number(value) || 5000`.
-fn duration_ms(value: Option<&Value>) -> u64 {
-    let number = js_number_or_zero(value);
-    if number <= 0.0 {
-        DEFAULT_DURATION_MS
-    } else {
-        number as u64
     }
 }
 
