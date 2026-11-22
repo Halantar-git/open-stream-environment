@@ -171,10 +171,15 @@
 1. GitHub → репозиторий → **Settings → Webhooks → Add webhook**.
 2. Payload URL — вебхук канала `#releases` (Discord: «Изменить канал» →
    «Интеграции» → «Вебхуки» → «Новый вебхук» → «Копировать URL»).
+   **Обязательно допишите в конец `/github`**:
+   `https://discord.com/api/webhooks/<id>/<token>/github`. Без суффикса
+   Discord не понимает формат GitHub JSON и отвечает `400 Bad Request` уже
+   на тестовой отправке — а GitHub считает вебхук нерабочим.
 3. Content type: `application/json`.
 4. События: **Let me select individual events → Releases** (или «Releases only»).
 5. Проверить: выпустить черновик релиза и опубликовать — сообщение должно
-   прийти в канал.
+   прийти в канал. В том же окне есть **Recent Deliveries**: там видно, что
+   ответил Discord, если сообщение не пришло.
 
 Так как релизный тег ставит `release.bat`, а черновик публикуется вручную,
 сообщение появится в момент публикации, а не в момент тега. Если нужно
