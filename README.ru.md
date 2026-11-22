@@ -13,6 +13,7 @@
   <a href="docs/api.md"><img src="https://img.shields.io/badge/API-docs-7ee0d6" alt="API documentation" /></a>
   <a href="sdk/README.md"><img src="https://img.shields.io/badge/SDK-docs-7ee0d6" alt="SDK documentation" /></a>
   <a href="https://www.npmjs.com/package/ose-plugin"><img src="https://img.shields.io/npm/v/ose-plugin?color=7ee0d6&label=npm" alt="SDK on npm" /></a>
+  <a href="https://discord.gg/qWRerCSkqY"><img src="https://img.shields.io/badge/Discord-join-5865F2" alt="Discord" /></a>
 </p>
 
 Стрим-оверлей в стиле Material Design 3 + интуитивный визуальный редактор
@@ -1457,6 +1458,14 @@ tests/                     — фронтовые Jest-тесты (бэкенд 
   (`npx ose-plugin create`).
 - [План API виджетов и тем](docs/plugin-api-plan.md) — этапы, песочница и
   открытые вопросы.
+
+## Сообщество
+
+- **Discord** — вопросы, баг-репорты и разговоры про плагины:
+  <https://discord.gg/qWRerCSkqY>. Каналы разделены на русскую и английскую
+  части; `#releases` повторяет релизы GitHub.
+- Баги и идеи принимаются и в
+  [issues](https://github.com/Halantar-git/open-stream-environment/issues).
 
 ## Возможные интеграции
 
