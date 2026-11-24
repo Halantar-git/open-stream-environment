@@ -13,7 +13,6 @@
   <a href="docs/api.md"><img src="https://img.shields.io/badge/API-docs-7ee0d6" alt="API documentation" /></a>
   <a href="sdk/README.md"><img src="https://img.shields.io/badge/SDK-docs-7ee0d6" alt="SDK documentation" /></a>
   <a href="https://www.npmjs.com/package/ose-plugin"><img src="https://img.shields.io/npm/v/ose-plugin?color=7ee0d6&label=npm" alt="SDK on npm" /></a>
-  <a href="https://discord.gg/qWRerCSkqY"><img src="https://img.shields.io/badge/Discord-join-5865F2" alt="Discord" /></a>
 </p>
 
 A stream overlay built on Material Design 3, with a drag-and-drop editor
@@ -508,14 +507,6 @@ Platform notes for services we looked at but have not connected yet:
 - After changing the Twitch channel, reconnect EventSub on the Settings tab.
 - HUD modes work over windowed/borderless games; exclusive fullscreen hides them.
 - The phone remote needs the access code in the URL.
-
-## Community
-
-- **Discord** — questions, bug reports and plugin talk:
-  <https://discord.gg/qWRerCSkqY>. Channels are split into a Russian and an
-  English section; `#releases` mirrors GitHub releases.
-- Bugs and ideas are also welcome as
-  [issues](https://github.com/Halantar-git/open-stream-environment/issues).
 
 ## Credits
 
