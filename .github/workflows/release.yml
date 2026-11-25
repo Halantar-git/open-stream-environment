@@ -108,6 +108,10 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          # Релиз собран из того же `Cargo.lock`, что и main, поэтому кэш уже
+          # лежит там: сохранять его ещё раз с тега незачем — иначе каждый
+          # релиз оставлял бы свою копию на трёх ОС.
+          save-if: false
 
       # На Linux библиотеки WebKitGTK и GTK идут отдельно — без них крейт
       # `tauri` не соберётся, и упадёт даже `cargo test --lib`. Ставить их нужно

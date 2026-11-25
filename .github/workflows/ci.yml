@@ -61,6 +61,11 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          # Кэш `target/` и `~/.cargo` на трёх ОС занимает сотни мегабайт, а
+          # хранилища Actions на Free-плане — полгигабайта. Сохраняем только с
+          # main: остальные ветки восстанавливают его оттуда же и своих копий
+          # не оставляют.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # На Linux, в отличие от Windows (WebView2 в системе) и macOS (WkWebView),
       # библиотеки WebKitGTK и GTK идут отдельно — без них крейт `tauri` не

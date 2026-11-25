@@ -35,6 +35,8 @@
       совпадающую с package.json/tauri.conf.json, и подписывает обновления;
     * релиз собирает ровно один workflow: два сборщика на один тег — это гонка
       за один и тот же черновик, а не двойная страховка;
+    * Rust-кэш сохраняется только с main: квота Actions-хранилища на Free-плане —
+      полгигабайта, а `target/` на трёх ОС весит сотни мегабайт;
     * десктопные установщики складываются в единственный черновик релиза
       (`tauri-action` по `tagName`), а не размножаются по платформам. Так было
       сломано на Electron-версии (v3.2.5): публиковал каждый job матрицы, и по
@@ -97,6 +99,17 @@ describe("CI: файлы workflow", () => {
     expect(ci).toContain("cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings");
     // На Linux WebKitGTK/GTK не в системе — без них крейт `tauri` не соберётся.
     expect(ci).toContain("libwebkit2gtk-4.1-dev");
+  });
+
+  test("Rust-кэш не сохраняется с каждой ветки", () => {
+    /*
+      Хранилище Actions на Free-плане — 0,5 ГБ, а кэш `target/` и `~/.cargo` на
+      трёх ОС занимает сотни мегабайт. Пока сохранялось с любой ветки, квота
+      упиралась в потолок и сборки переставали кэшироваться вовсе. Теперь кэш
+      пишет только main, а релиз из него только читает.
+    */
+    expect(ci).toContain("save-if: ${{ github.ref == 'refs/heads/main' }}");
+    expect(release).toContain("save-if: false");
   });
 
   test("версия Node в CI совпадает с engines", () => {
