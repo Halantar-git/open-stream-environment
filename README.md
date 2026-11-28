@@ -20,7 +20,7 @@ A stream overlay built on Material Design 3, with a drag-and-drop editor
 (Rust) on top of the system webview. The overlay is served by a local server as
 an ordinary web page — add it to OBS as a Browser Source.
 
-Current version: **4.7.3**.
+Current version: **4.7.4**.
 
 <p align="center">
   <img src="docs/screenshots/01-editor.png" alt="The editor: widget library, 16:9 canvas and inspector" width="100%" />
