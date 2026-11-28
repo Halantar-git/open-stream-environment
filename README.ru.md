@@ -22,6 +22,15 @@
 
 Текущая версия: **4.7.3**.
 
+<p align="center">
+  <img src="docs/screenshots/01-editor.png" alt="Редактор: библиотека виджетов, холст 16:9 и инспектор" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/02-overlay-retrowave-3d.png" alt="Оверлей в OBS — тема Retrowave" width="49%" />
+  <img src="docs/screenshots/03-zones-codec.png" alt="Безопасные зоны платформ и превью сжатия" width="49%" />
+</p>
+
 ## 🚀 Быстрый старт
 
 Для обычного использования собирать из исходников не нужно — берите готовую

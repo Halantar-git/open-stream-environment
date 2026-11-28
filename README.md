@@ -22,6 +22,15 @@ an ordinary web page — add it to OBS as a Browser Source.
 
 Current version: **4.7.3**.
 
+<p align="center">
+  <img src="docs/screenshots/01-editor.png" alt="The editor: widget library, 16:9 canvas and inspector" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/02-overlay-retrowave-3d.png" alt="The overlay rendered in OBS — Retrowave theme" width="49%" />
+  <img src="docs/screenshots/03-zones-codec.png" alt="Platform safe zones and the compression preview" width="49%" />
+</p>
+
 The Russian README is the full one: [README.ru.md](README.ru.md). This English
 edition covers everything you need to install, connect services and build the
 app; deep internals are summarised.
