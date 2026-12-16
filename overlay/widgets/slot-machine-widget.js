@@ -110,6 +110,7 @@
       this._spinning = false;
       this._reelCount = 0;
       this._resultId = null;
+      this._sig = "";
     }
 
     settings() {
@@ -126,9 +127,13 @@
 
     onMount() {
       this.element.classList.add("slot");
+      // Между донатами виджет не висит на экране: барабаны появляются на
+      // время прокрутки и гаснут вместе с итогом, как Hype Train.
+      this.element.style.opacity = "0";
       this._strips = [];
       this._reels = [];
       this._build();
+      this._sig = this._settingsSig();
       const types = this.context && this.context.EVENT_TYPES;
       if (types && types.ALERT) {
         this.subscribe(types.ALERT, (alert) => {
@@ -137,9 +142,17 @@
       }
     }
 
+    _settingsSig() {
+      const s = this.settings();
+      return JSON.stringify([s.reels, s.spinMs, s.resultMs]);
+    }
+
     onUpdate() {
-      // Правка подписей в панели приходит как новый config: пересобираем сетку,
-      // заодно сбрасываем недокрученное вращение — старая анимация уже не к месту.
+      // `update` зовётся на каждом syncLayout, а не только при правке — поэтому
+      // пересобираем и сбрасываем прокрутку только когда настройки изменились.
+      const sig = this._settingsSig();
+      if (sig === this._sig) return;
+      this._sig = sig;
       this._cancelSpin();
       this._build();
     }
@@ -154,6 +167,9 @@
       this.element.textContent = "";
       const { reels } = this.settings();
       this._reelCount = reels.length;
+      this._strips = [];
+      this._reels = [];
+      this._resultId = null;
 
       const grid = document.createElement("div");
       grid.className = "slot__reels";
@@ -195,6 +211,7 @@
         this._resultId = null;
       }
       this._spinning = false;
+      this.element.style.opacity = "0";
     }
 
     spin() {
@@ -203,6 +220,7 @@
       if (!this._strips.length) return false;
 
       this._spinning = true;
+      this.element.style.opacity = "1";
       if (this._resultId != null) {
         this.clearTimer(this._resultId);
         this._resultId = null;
@@ -253,6 +271,7 @@
         this._resultId = null;
         this._resultEl.classList.remove("is-visible");
         this._reels.forEach((reel) => reel.classList.remove("is-won"));
+        this.element.style.opacity = "0";
       }, resultMs);
     }
   }

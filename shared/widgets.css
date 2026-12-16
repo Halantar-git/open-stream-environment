@@ -4590,6 +4590,7 @@
   gap: 0.8cqh;
   padding: 0.8cqh 0.8cqw;
   box-sizing: border-box;
+  transition: opacity 180ms ease;
 }
 .slot__reels {
   flex: 1 1 auto;
