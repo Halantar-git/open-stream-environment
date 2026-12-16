@@ -4582,7 +4582,9 @@
 
 /* ---- Слот-машина ----
    Рамка виджета — контейнер по обеим осям: барабаны делят высоту, а подписи
-   в секторах заданы в `cqh`, поэтому масштабируются вместе с виджетом. */
+   в секторах заданы в `cqh`, поэтому масштабируются вместе с виджетом.
+   Оформление — из токенов темы: барабан как панель (`--panel-*`), подписи —
+   `--font-*` и `--md-*`, поэтому виджет меняет вид вместе с темой. */
 .slot {
   container-type: size;
   display: flex;
@@ -4590,6 +4592,7 @@
   gap: 0.8cqh;
   padding: 0.8cqh 0.8cqw;
   box-sizing: border-box;
+  font-family: var(--font-display, inherit);
   transition: opacity 180ms ease;
 }
 .slot__reels {
@@ -4603,11 +4606,29 @@
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  border-radius: 1.2cqw;
-  background: var(--md-surface-container, rgba(18, 18, 24, 0.92));
-  border: 1px solid var(--md-outline-variant, rgba(255, 255, 255, 0.18));
-  box-shadow: inset 0 0.6cqh 1.6cqh rgba(0, 0, 0, 0.55);
+  border-radius: var(--panel-radius, 1.2cqw);
+  background: var(--panel-bg, var(--md-surface-container, rgba(18, 18, 24, 0.92)));
+  backdrop-filter: blur(var(--panel-blur, 0px));
+  -webkit-backdrop-filter: blur(var(--panel-blur, 0px));
+  border: var(--panel-border, 1px solid var(--md-outline-variant, rgba(255, 255, 255, 0.18)));
+  clip-path: var(--panel-clip, none);
+  box-shadow: inset 0 0.6cqh 1.6cqh rgba(0, 0, 0, 0.55), var(--panel-glow, 0 0 0 rgba(0, 0, 0, 0));
   transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+/* Затемнение к краям окна: барабан читается как вращающийся цилиндр. */
+.slot__reel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.42) 0,
+    transparent 24%,
+    transparent 76%,
+    rgba(0, 0, 0, 0.42) 100%
+  );
 }
 .slot__strip {
   position: absolute;
@@ -4619,6 +4640,12 @@
   /* 4 копии по 5 секторов: высота сектора — ровно окно барабана */
   height: 2000%;
   will-change: transform;
+  backface-visibility: hidden;
+  transition: filter 140ms ease;
+}
+/* Лёгкий смаз на разгоне: скорость высокая, без него буквы дёргаются. */
+.slot__reel.is-spinning .slot__strip {
+  filter: blur(0.18cqh);
 }
 .slot__sector {
   height: 5%;
@@ -4639,6 +4666,12 @@
 .slot__reel.is-won {
   border-color: var(--md-primary, #7ee0d6);
   box-shadow: inset 0 0 2cqh rgba(0, 0, 0, 0.45), 0 0 1.6cqh var(--md-primary, #7ee0d6);
+  animation: slot-won 320ms cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+@keyframes slot-won {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.035); }
+  100% { transform: scale(1); }
 }
 .slot__result {
   flex: 0 0 auto;
@@ -4647,6 +4680,7 @@
   font-weight: 800;
   font-size: clamp(10px, 6.5cqh, 26px);
   color: var(--md-primary, #7ee0d6);
+  text-shadow: 0 0 1cqh color-mix(in srgb, var(--md-primary, #7ee0d6) 45%, transparent);
   opacity: 0;
   transform: translateY(0.4cqh);
   transition: opacity 200ms ease, transform 200ms ease;
@@ -4657,4 +4691,45 @@
 .slot__result.is-visible {
   opacity: 1;
   transform: none;
+}
+
+/* Terminal: окно терминала — моноширинный шрифт, прямые углы, свои цвета. */
+[data-decoration="terminal"] .slot__reel {
+  border-radius: 0;
+  background: var(--term-bg, var(--panel-bg, var(--md-surface-container)));
+  border-color: var(--term-panel, var(--md-outline));
+}
+[data-decoration="terminal"] .slot__sector,
+[data-decoration="terminal"] .slot__result {
+  font-family: var(--font-mono, monospace);
+  color: var(--term-accent, var(--md-primary));
+}
+[data-decoration="terminal"] .slot__sector {
+  text-shadow: 0 0 0.8cqh var(--term-glow, transparent);
+}
+[data-decoration="terminal"] .slot__reel.is-won {
+  border-color: var(--term-accent, var(--md-primary));
+  box-shadow: inset 0 0 2cqh rgba(0, 0, 0, 0.65), 0 0 1.6cqh var(--term-accent, var(--md-primary));
+}
+
+/* Retrowave: неоновая кромка и сетка, как у панелей темы. */
+[data-decoration="retrowave"] .slot__reel {
+  background:
+    repeating-linear-gradient(90deg, rgba(45, 226, 230, 0.055) 0 1px, transparent 1px 34px),
+    repeating-linear-gradient(0deg, rgba(255, 45, 149, 0.045) 0 1px, transparent 1px 34px),
+    var(--panel-bg, var(--md-surface-container));
+  box-shadow:
+    var(--panel-glow, 0 0 0 rgba(0, 0, 0, 0)),
+    inset 0 0 0 1px rgba(45, 226, 230, 0.26),
+    inset 0 0 34px rgba(255, 45, 149, 0.14);
+}
+[data-decoration="retrowave"] .slot__sector {
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* Nuclear: подписи как на остальных панелях темы. */
+[data-decoration="nuclear"] .slot__sector {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }

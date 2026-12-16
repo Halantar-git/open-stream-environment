@@ -211,6 +211,7 @@
         this._resultId = null;
       }
       this._spinning = false;
+      this._reels.forEach((reel) => reel.classList.remove("is-spinning", "is-won"));
       this.element.style.opacity = "0";
     }
 
@@ -242,14 +243,20 @@
           const strip = this._strips[index];
           const reel = this._reels[index];
           if (!strip) return;
-          strip.style.transition = `transform ${spinMs}ms cubic-bezier(0.16, 0.84, 0.24, 1)`;
-          strip.style.transform = `translateY(-${(lastCopy + target) * sectorShift}%)`;
+          if (reel) reel.classList.add("is-spinning");
+          // translate3d — слой на GPU: на скриншейре лента идёт плавно, без
+          // дёрганья; лёгкий перелёт в кривой даёт «доводку» барабана.
+          strip.style.transition = `transform ${spinMs}ms cubic-bezier(0.16, 0.9, 0.24, 1.06)`;
+          strip.style.transform = `translate3d(0, -${(lastCopy + target) * sectorShift}%, 0)`;
 
           this.later(() => {
             // Возврат на первую копию: те же сектора, поэтому переход снимается.
             strip.style.transition = "none";
-            strip.style.transform = `translateY(-${target * sectorShift}%)`;
-            if (reel) reel.classList.add("is-won");
+            strip.style.transform = `translate3d(0, -${target * sectorShift}%, 0)`;
+            if (reel) {
+              reel.classList.remove("is-spinning");
+              reel.classList.add("is-won");
+            }
             settled += 1;
             if (settled === winners.length) this._finish(reels, winners, resultMs);
           }, spinMs + 40);
