@@ -154,6 +154,10 @@
           if (WidgetSlotMachine.shouldSpin(this.config, alert)) this.spin();
         });
       }
+      // Кнопка «Прокрутить» в панели «Отладка» крутит машину в обход порога.
+      if (types && types.CMD_TEST_SLOT) {
+        this.subscribe(types.CMD_TEST_SLOT, () => this.spin());
+      }
     }
 
     _settingsSig() {

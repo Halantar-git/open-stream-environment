@@ -140,6 +140,7 @@
     CMD_RECOVER_DONATIONS: "cmd_recover_donations", // { limit? } — подтянуть с DonationAlerts пропущенные донаты
     CMD_RESET_SESSION_STATS: "cmd_reset_session_stats", // {} — обнулить счёт донатов текущего стрима
     CMD_TEST_CHAT: "cmd_test_chat", // { message? }
+    CMD_TEST_SLOT: "cmd_test_slot", // {} — тестовая прокрутка слот-машины в обход порога
     CMD_SEND_CHAT: "cmd_send_chat", // { message, clientId } — send a message to Twitch chat
     CMD_TEST_POLL: "cmd_test_poll", // {} — simulate chat votes
     CMD_SET_APP_CONFIG: "cmd_set_app_config", // { twitchChannel? }

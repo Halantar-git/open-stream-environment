@@ -84,6 +84,8 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
       `<button class="debug-panel__btn" data-test="chat">${t("editor.testChat")}</button>`;
     const pollButton =
       `<button class="debug-panel__btn" data-test="poll">${t("debug.testPoll")}</button>`;
+    const slotButton =
+      `<button class="debug-panel__btn" data-test="slot">${t("debug.testSlot")}</button>`;
     // Hype Train — не только карточка: кнопка "next" поднимает уровень и
     // обновляет состояние виджета, поэтому проверяется вся цепочка сразу.
     const hypeButtons =
@@ -99,6 +101,8 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
       <div class="debug-panel__grid">${pollButton}</div>
       <div class="debug-panel__group">${t("debug.twitchEvents")}</div>
       <div class="debug-panel__grid">${hypeButtons}</div>
+      <div class="debug-panel__group">${t("debug.slot")}</div>
+      <div class="debug-panel__grid">${slotButton}</div>
     `;
 
     testsEl.querySelectorAll("[data-test]").forEach((btn) => {
@@ -112,6 +116,8 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
           send(EVENT_TYPES.CMD_TEST_HYPE_TRAIN, { action: "next" });
         } else if (kind === "hype_train_end") {
           send(EVENT_TYPES.CMD_TEST_HYPE_TRAIN, { action: "end" });
+        } else if (kind === "slot") {
+          send(EVENT_TYPES.CMD_TEST_SLOT, {});
         } else {
           send(EVENT_TYPES.CMD_TEST_ALERT, { kind });
         }

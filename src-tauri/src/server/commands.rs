@@ -342,6 +342,11 @@ pub fn handle_message(
                 broadcast(diagnostics, event_types::CHAT_MESSAGE, message);
             }
         }
+        event_types::CMD_TEST_SLOT => {
+            // Кнопка «Отладка»: крутит слот-машину в обход порога доната,
+            // как тестовый алерт обходит настоящие события.
+            broadcast(diagnostics, event_types::CMD_TEST_SLOT, json!({}));
+        }
         event_types::CMD_SEND_CHAT => {
             // Отправка асинхронная, а команда синхронная: задачу заводим в фоне и
             // отвечаем кадром `chat_sent`, как `.then(...)` в JS.

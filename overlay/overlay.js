@@ -623,6 +623,9 @@
       case EVENT_TYPES.ALERT:
         bus.emit(EVENT_TYPES.ALERT, msg.payload);
         break;
+      case EVENT_TYPES.CMD_TEST_SLOT:
+        bus.emit(EVENT_TYPES.CMD_TEST_SLOT, msg.payload);
+        break;
       case EVENT_TYPES.CONNECTION_STATUS:
         // Один и тот же статус прилетает повторно при переподключениях: не
         // трогаем раскладку, иначе виджеты с canvas лишний раз перерисуются.
