@@ -4581,9 +4581,10 @@
 }
 
 /* ---- Слот-машина ----
-   Рамка виджета — контейнер по обеим осям: барабаны делят высоту, а подписи
-   в секторах заданы в `cqh`, поэтому масштабируются вместе с виджетом.
-   Оформление — из токенов темы: барабан как панель (`--panel-*`), подписи —
+   Барабан — пятиугольная призма в 3D: пять граней через `rotateX(i·72°)` и
+   `translateZ(--slot-radius)`, сама призма вращается по X в окне с
+   `perspective`. В окне видно 2,4 сектора — центральный и края соседних.
+   Оформление из токенов темы: панель барабана (`--panel-*`), подписи —
    `--font-*` и `--md-*`, поэтому виджет меняет вид вместе с темой. */
 .slot {
   container-type: size;
@@ -4594,17 +4595,21 @@
   box-sizing: border-box;
   font-family: var(--font-display, inherit);
   transition: opacity 180ms ease;
+  --slot-cell: 34cqh;
+  --slot-radius: calc(var(--slot-cell) * 0.6882);
 }
 .slot__reels {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
+  align-items: center;
   gap: 0.7cqw;
 }
 .slot__reel {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
+  height: calc(var(--slot-cell) * 2.4);
   overflow: hidden;
   border-radius: var(--panel-radius, 1.2cqw);
   background: var(--panel-bg, var(--md-surface-container, rgba(18, 18, 24, 0.92)));
@@ -4613,42 +4618,59 @@
   border: var(--panel-border, 1px solid var(--md-outline-variant, rgba(255, 255, 255, 0.18)));
   clip-path: var(--panel-clip, none);
   box-shadow: inset 0 0.6cqh 1.6cqh rgba(0, 0, 0, 0.55), var(--panel-glow, 0 0 0 rgba(0, 0, 0, 0));
+  perspective: calc(var(--slot-cell) * 7.8);
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
-/* Затемнение к краям окна: барабан читается как вращающийся цилиндр. */
+/* Линия выигрыша: центральная полоса в высоту сектора. */
+.slot__reel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--slot-cell);
+  transform: translateY(-50%);
+  z-index: 2;
+  pointer-events: none;
+  border-top: 2px solid var(--md-primary, #7ee0d6);
+  border-bottom: 2px solid var(--md-primary, #7ee0d6);
+  background: color-mix(in srgb, var(--md-primary, #7ee0d6) 8%, transparent);
+  box-shadow: 0 0 1.5cqh color-mix(in srgb, var(--md-primary, #7ee0d6) 25%, transparent);
+  opacity: 0.5;
+  transition: opacity 180ms ease;
+}
+.slot__reel.is-won::before {
+  opacity: 1;
+}
+/* Затемнение к краям окна — глубина цилиндра. */
 .slot__reel::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 3;
   pointer-events: none;
   background: linear-gradient(
     to bottom,
-    rgba(0, 0, 0, 0.42) 0,
-    transparent 24%,
-    transparent 76%,
-    rgba(0, 0, 0, 0.42) 100%
+    color-mix(in srgb, var(--md-surface, #0f111a) 92%, transparent) 0%,
+    color-mix(in srgb, var(--md-surface, #0f111a) 15%, transparent) 32%,
+    transparent 50%,
+    color-mix(in srgb, var(--md-surface, #0f111a) 15%, transparent) 68%,
+    color-mix(in srgb, var(--md-surface, #0f111a) 92%, transparent) 100%
   );
 }
-.slot__strip {
+.slot__drum {
   position: absolute;
+  top: 50%;
   left: 0;
-  right: 0;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  /* 4 копии по 5 секторов: высота сектора — ровно окно барабана */
-  height: 2000%;
+  width: 100%;
+  height: var(--slot-cell);
+  margin-top: calc(var(--slot-cell) / -2);
+  transform-style: preserve-3d;
   will-change: transform;
-  backface-visibility: hidden;
-  transition: filter 140ms ease;
-}
-/* Лёгкий смаз на разгоне: скорость высокая, без него буквы дёргаются. */
-.slot__reel.is-spinning .slot__strip {
-  filter: blur(0.18cqh);
 }
 .slot__sector {
-  height: 5%;
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4657,6 +4679,10 @@
   font-weight: 700;
   line-height: 1.05;
   text-align: center;
+  background: var(--md-surface-container-high, #1e2233);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.5);
+  backface-visibility: hidden;
   color: var(--md-on-surface, #ffffff);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
   font-size: clamp(10px, 8.5cqh, 34px);
@@ -4666,12 +4692,6 @@
 .slot__reel.is-won {
   border-color: var(--md-primary, #7ee0d6);
   box-shadow: inset 0 0 2cqh rgba(0, 0, 0, 0.45), 0 0 1.6cqh var(--md-primary, #7ee0d6);
-  animation: slot-won 320ms cubic-bezier(0.22, 1.2, 0.36, 1);
-}
-@keyframes slot-won {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.035); }
-  100% { transform: scale(1); }
 }
 .slot__result {
   flex: 0 0 auto;
@@ -4699,13 +4719,15 @@
   background: var(--term-bg, var(--panel-bg, var(--md-surface-container)));
   border-color: var(--term-panel, var(--md-outline));
 }
-[data-decoration="terminal"] .slot__sector,
+[data-decoration="terminal"] .slot__sector {
+  background: var(--term-panel, #101613);
+  font-family: var(--font-mono, monospace);
+  color: var(--term-accent, var(--md-primary));
+  text-shadow: 0 0 0.8cqh var(--term-glow, transparent);
+}
 [data-decoration="terminal"] .slot__result {
   font-family: var(--font-mono, monospace);
   color: var(--term-accent, var(--md-primary));
-}
-[data-decoration="terminal"] .slot__sector {
-  text-shadow: 0 0 0.8cqh var(--term-glow, transparent);
 }
 [data-decoration="terminal"] .slot__reel.is-won {
   border-color: var(--term-accent, var(--md-primary));

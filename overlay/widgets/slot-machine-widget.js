@@ -21,12 +21,13 @@
   2–5 барабанов, на каждом 5 секторов с подписями пользователя. Крутится от
   разового доната не ниже порога (`minDonation`), а не от накопленной суммы.
 
-  Лента барабана — несколько копий набора подряд, поэтому барабан честно едет
-  через обороты, а после остановки без анимации возвращается на первую копию
-  выпавшего сектора: копии одинаковые, подмены не видно. Каждый барабан
-  останавливается со сдвигом по времени, как на настоящей машине.
+  Барабан — пятиугольная призма в 3D: пять граней повёрнуты на 72° и отодвинуты
+  на радиус вписанной окружности (`radius = (cell / 2) / tan(π / 5)`), а сама
+  призма вращается через `rotateX`. В окне видно 2,4 сектора — центральный и
+  края соседних, — поэтому прокрутка читается как механика, а не как список.
 
-  Исход выбирается один раз в начале вращения (`pickWinners`) и не зависит от
+  Между донатами виджет скрыт и появляется только на время прокрутки. Исход
+  выбирается один раз в начале вращения (`pickWinners`) и не зависит от
   анимации: если вкладка перерисуется посреди прокрутки, выпадут те же сектора.
 */
 (function (root, factory) {
@@ -48,9 +49,14 @@
   const SECTORS = 5;
   const MIN_REELS = 2;
   const MAX_REELS = 5;
-  const STRIP_COPIES = 4;
+  // Угол между гранями призмы: 360 / 5 = 72°.
+  const ANGLE_STEP = 360 / SECTORS;
+  // Радиус вписанной окружности пятиугольника: (h / 2) / tan(π / 5) ≈ 0,6882 h.
+  // Та же величина продублирована в CSS как `--slot-radius`.
+  const RADIUS_FACTOR = 0.6882;
+  const EXTRA_SPINS = 5;
   const MIN_DONATION = 100;
-  const DEFAULT_SPIN_MS = 1400;
+  const DEFAULT_SPIN_MS = 2400;
   const DEFAULT_RESULT_MS = 5000;
   const LABEL_LIMIT = 24;
 
@@ -83,10 +89,20 @@
     return winners;
   }
 
+  function drumTransform(angle) {
+    return `translateZ(calc(var(--slot-radius) * -1)) rotateX(${angle}deg)`;
+  }
+
+  function faceTransform(index) {
+    return `rotateX(${index * ANGLE_STEP}deg) translateZ(var(--slot-radius))`;
+  }
+
   class WidgetSlotMachine extends BaseWidget {
     static SECTORS = SECTORS;
     static MIN_REELS = MIN_REELS;
     static MAX_REELS = MAX_REELS;
+    static ANGLE_STEP = ANGLE_STEP;
+    static RADIUS_FACTOR = RADIUS_FACTOR;
     static sanitizeReels = sanitizeReels;
     static pickWinners = pickWinners;
 
@@ -104,11 +120,11 @@
 
     constructor(config, context) {
       super(config, context);
-      this._strips = [];
+      this._drums = [];
       this._reels = [];
+      this._angles = [];
       this._resultEl = null;
       this._spinning = false;
-      this._reelCount = 0;
       this._resultId = null;
       this._sig = "";
     }
@@ -118,9 +134,9 @@
       const reels = sanitizeReels(c.reels);
       return {
         reels,
-        // Полный проход одного барабана: на 21 секторе короткая анимация
-        // выглядит как рывок, поэтому ниже 600 мс не опускаемся.
-        spinMs: Math.round(clamp(num(c.spinMs, DEFAULT_SPIN_MS), 600, 6000)),
+        // 3D-барабан с пятью оборотами на 600 мс выглядит рывком, поэтому
+        // нижняя граница выше, чем у плоской ленты.
+        spinMs: Math.round(clamp(num(c.spinMs, DEFAULT_SPIN_MS), 800, 6000)),
         resultMs: Math.round(clamp(num(c.resultMs, DEFAULT_RESULT_MS), 1000, 30000)),
       };
     }
@@ -130,8 +146,6 @@
       // Между донатами виджет не висит на экране: барабаны появляются на
       // время прокрутки и гаснут вместе с итогом, как Hype Train.
       this.element.style.opacity = "0";
-      this._strips = [];
-      this._reels = [];
       this._build();
       this._sig = this._settingsSig();
       const types = this.context && this.context.EVENT_TYPES;
@@ -166,9 +180,9 @@
     _build() {
       this.element.textContent = "";
       const { reels } = this.settings();
-      this._reelCount = reels.length;
-      this._strips = [];
+      this._drums = [];
       this._reels = [];
+      this._angles = [];
       this._resultId = null;
 
       const grid = document.createElement("div");
@@ -178,21 +192,24 @@
         const reel = document.createElement("div");
         reel.className = "slot__reel";
 
-        const strip = document.createElement("div");
-        strip.className = "slot__strip";
-        for (let copy = 0; copy < STRIP_COPIES; copy += 1) {
-          labels.forEach((text) => {
-            const sector = document.createElement("div");
-            sector.className = "slot__sector";
-            sector.textContent = text || "—";
-            strip.appendChild(sector);
-          });
-        }
-        reel.appendChild(strip);
+        const drum = document.createElement("div");
+        drum.className = "slot__drum";
+        drum.style.transform = drumTransform(0);
+
+        labels.forEach((text, index) => {
+          const sector = document.createElement("div");
+          sector.className = "slot__sector";
+          sector.textContent = text || "—";
+          sector.style.transform = faceTransform(index);
+          drum.appendChild(sector);
+        });
+
+        reel.appendChild(drum);
         grid.appendChild(reel);
 
         this._reels.push(reel);
-        this._strips.push(strip);
+        this._drums.push(drum);
+        this._angles.push(0);
       });
 
       this.element.appendChild(grid);
@@ -218,7 +235,7 @@
     spin() {
       if (this._spinning) return false;
       const { reels, spinMs, resultMs } = this.settings();
-      if (!this._strips.length) return false;
+      if (!this._drums.length) return false;
 
       this._spinning = true;
       this.element.style.opacity = "1";
@@ -232,34 +249,42 @@
 
       const winners = pickWinners(reels.length);
       const gap = Math.max(150, Math.round(spinMs * 0.45));
-      // Каждый барабан делает полный оборот по копиям ленты и тормозит на
-      // выпавшем секторе последней копии.
-      const sectorShift = 100 / (STRIP_COPIES * SECTORS);
-      const lastCopy = (STRIP_COPIES - 1) * SECTORS;
       let settled = 0;
 
       winners.forEach((target, index) => {
         this.later(() => {
-          const strip = this._strips[index];
+          const drum = this._drums[index];
           const reel = this._reels[index];
-          if (!strip) return;
+          if (!drum) return;
           if (reel) reel.classList.add("is-spinning");
-          // translate3d — слой на GPU: на скриншейре лента идёт плавно, без
-          // дёрганья; лёгкий перелёт в кривой даёт «доводку» барабана.
-          strip.style.transition = `transform ${spinMs}ms cubic-bezier(0.16, 0.9, 0.24, 1.06)`;
-          strip.style.transform = `translate3d(0, -${(lastCopy + target) * sectorShift}%, 0)`;
+
+          // Барабан всегда едет в одну сторону (отрицательный угол по X), чтобы
+          // не крутиться назад. Конечный угол — тот, при котором нужная грань
+          // смотрит на зрителя: −target · 72°.
+          const start = this._angles[index] || 0;
+          const base = -target * ANGLE_STEP;
+          let delta = base - (start % 360);
+          if (delta > 0) delta -= 360;
+          const end = start + delta - EXTRA_SPINS * 360;
+          this._angles[index] = end;
+
+          drum.style.transition = `transform ${spinMs}ms cubic-bezier(0.2, 0.85, 0.25, 1.08)`;
+          drum.style.transform = drumTransform(end);
 
           this.later(() => {
-            // Возврат на первую копию: те же сектора, поэтому переход снимается.
-            strip.style.transition = "none";
-            strip.style.transform = `translate3d(0, -${target * sectorShift}%, 0)`;
+            // Доводим угол до точного −target·72° без накопленных оборотов,
+            // чтобы следующий спин считался от честной позиции.
+            const settledAngle = ((base % 360) + 360) % 360;
+            drum.style.transition = "none";
+            drum.style.transform = drumTransform(settledAngle);
+            this._angles[index] = settledAngle;
             if (reel) {
               reel.classList.remove("is-spinning");
               reel.classList.add("is-won");
             }
             settled += 1;
             if (settled === winners.length) this._finish(reels, winners, resultMs);
-          }, spinMs + 40);
+          }, spinMs + 60);
         }, index * gap);
       });
 

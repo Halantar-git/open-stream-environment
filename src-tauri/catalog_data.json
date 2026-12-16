@@ -1,5 +1,5 @@
 {
-  "sourceHash": "9c90bc2d3aeac515",
+  "sourceHash": "dea8f64657fb9672",
   "widgetTypes": {
     "alerts": {
       "type": "alerts",
@@ -560,7 +560,7 @@
           ]
         ],
         "minDonation": 100,
-        "spinMs": 1400,
+        "spinMs": 2400,
         "resultMs": 5000
       }
     },

@@ -1032,7 +1032,7 @@ export function initPropertiesPanel({
       extraHtml = `
         <div class="properties__row">
           <div class="md-field"><label>${t("properties.slotThreshold")}</label><input type="number" id="pSlotMin" min="0" step="1" value="${Number(config.minDonation ?? 100)}"></div>
-          <div class="md-field"><label>${t("properties.slotSpinMs")}</label><input type="number" id="pSlotSpin" min="600" max="6000" step="100" value="${Number(config.spinMs ?? 1400)}"></div>
+          <div class="md-field"><label>${t("properties.slotSpinMs")}</label><input type="number" id="pSlotSpin" min="800" max="6000" step="100" value="${Number(config.spinMs ?? 2400)}"></div>
         </div>
         <div class="md-field"><label>${t("properties.slotReels")}</label></div>
         ${reelRows}
@@ -1663,7 +1663,7 @@ export function initPropertiesPanel({
       const spinInput = propertiesEl.querySelector("#pSlotSpin");
       if (spinInput) {
         spinInput.addEventListener("change", (e) =>
-          patchSlot({ spinMs: Math.max(600, Math.min(6000, Math.round(Number(e.target.value) || 1400))) }),
+          patchSlot({ spinMs: Math.max(800, Math.min(6000, Math.round(Number(e.target.value) || 2400))) }),
         );
       }
 
