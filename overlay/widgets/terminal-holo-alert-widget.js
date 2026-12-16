@@ -314,6 +314,8 @@
         case "boosty_sub":
         case "boosty_resub":
           return { ok: true, text: amount ? `Received ${amount} from ${user}` : `${this.kindLabel(alert)}: ${user}` };
+        case "slot_result":
+          return t("alert.slot");
         case "wheel_start":
           return { ok: true, text: t("alert.wheelStartMessage", { command: alert.command || "" }) };
         case "wheel_winner":

@@ -70,6 +70,7 @@
     reward: 7.4,
     wheel_start: 5.2,
     wheel_winner: 5.8,
+    slot_result: 8.5,
   };
 
   const MAX_RPM = 14;
@@ -272,6 +273,7 @@
         case "ai": return t("alert.ai");
         case "boosty_sub": return t("alert.boostySub");
         case "boosty_resub": return t("alert.boostyResub");
+        case "slot_result": return t("alert.slot");
         case "wheel_start": return t("alert.wheelStart");
         case "wheel_winner": return t("alert.wheelWinner");
         case "reward": return t("alert.reward");

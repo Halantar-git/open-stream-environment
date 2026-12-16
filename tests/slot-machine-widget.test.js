@@ -104,3 +104,30 @@ describe("Слот-машина: выбор исходов", () => {
     expect(WidgetSlotMachine.pickWinners(3, () => 0)).toEqual([0, 0, 0]);
   });
 });
+
+describe("Слот-машина: вывод результата в алерт", () => {
+  const fakeWidget = (sink) => ({
+    context: {
+      bus: { emit: (type, payload) => sink.push({ type, payload }) },
+      EVENT_TYPES: { ALERT: "alert" },
+    },
+  });
+
+  test("выпавшая фраза уходит в алерт slot_result", () => {
+    const sent = [];
+    WidgetSlotMachine.prototype._emitAlert.call(fakeWidget(sent), "Кто · Бот · Сегодня", 5000);
+    expect(sent).toEqual([
+      {
+        type: "alert",
+        payload: { kind: "slot_result", user: "Кто · Бот · Сегодня", phrase: "Кто · Бот · Сегодня", durationMs: 5000 },
+      },
+    ]);
+  });
+
+  test("пустая фраза и отсутствие шины не приводят к алерту", () => {
+    const sent = [];
+    WidgetSlotMachine.prototype._emitAlert.call(fakeWidget(sent), "", 5000);
+    expect(sent).toEqual([]);
+    WidgetSlotMachine.prototype._emitAlert.call({ context: {} }, "Есть", 5000);
+  });
+});

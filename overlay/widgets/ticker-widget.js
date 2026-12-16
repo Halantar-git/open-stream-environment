@@ -463,6 +463,8 @@
           return this.t("ticker.wheelStart");
         case "wheel_winner":
           return this.t("ticker.wheelWinner", { user });
+        case "slot_result":
+          return this.t("ticker.slotResult", { phrase: raw.phrase || raw.user || "" });
         case "raid":
           return this.t("ticker.raid", { user, viewers: raw.viewers || 0 });
         default:
@@ -482,6 +484,7 @@
         message: "ticker.tagMessage",
         wheel_start: "ticker.tagSystem",
         wheel_winner: "ticker.tagSystem",
+        slot_result: "ticker.tagSlot",
         raid: "ticker.tagRaid",
       };
       return this.t(keys[kind] || "ticker.tagSystem");

@@ -212,6 +212,7 @@
         case "ai": return t("alert.ai");
         case "boosty_sub": return t("alert.boostySub");
         case "boosty_resub": return t("alert.boostyResub");
+        case "slot_result": return t("alert.slot");
         case "wheel_start": return t("alert.wheelStart");
         case "wheel_winner": return t("alert.wheelWinner");
         case "reward": return t("alert.reward");

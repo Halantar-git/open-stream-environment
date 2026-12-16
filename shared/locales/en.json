@@ -656,6 +656,7 @@
     "boostyResub": "Boosty subscription (renewal)",
     "wheelStart": "Giveaway",
     "wheelWinner": "Fortune Wheel",
+    "slot": "Slot machine",
     "wheelStartMessage": "Giveaway open! {{command}}",
     "cheerBits": "{{amount}} bits",
     "eliminated": "❌ Eliminated: {{name}}",
@@ -760,6 +761,7 @@
     "tagChat": "CHAT",
     "tagMessage": "MESSAGE",
     "tagSystem": "SYSTEM",
+    "tagSlot": "SLOT",
     "breakingLabel": "BREAKING",
     "donation": "{{user}} — {{amount}}",
     "cheer": "{{user}} — {{amount}} bits",
@@ -775,6 +777,7 @@
     "chat": "{{user}}: {{message}}",
     "wheelStart": "Giveaway started — join the chat",
     "wheelWinner": "Giveaway winner: {{user}}",
+    "slotResult": "Slot machine: {{phrase}}",
     "raid": "Raid: {{user}} — {{viewers}} viewers",
     "anonymous": "Anonymous",
     "empty": "Quiet for now — waiting for stream events"
@@ -2002,7 +2005,7 @@
             "p15": "Text shadow is a toggle in the inspector of every 2D widget: an outline shadow instead of a plate. It is for chat, ticker and counters that sit straight on the game — on a bright scene unbacked text disappears, while a plate changes the theme's look. Amounts and counters use tabular digits everywhere so they do not jitter on update. 3D widgets have no such toggle: their text is drawn into a canvas and the shadow would not apply.",
             "p16": "Calibration is a service card for checking the OBS capture chain. It has four blocks: an alpha checkerboard (dirty alpha edges and whether a one-pixel hairline survives), pure R/G/B/Y (how much 4:2:0 eats the chroma), four level patches 0 · 16 · 235 · 255 (if the first two or the last two merge, the chain clips the full range) and a luma scale made of steps and a gradient (banding after encoding). Its colours are fixed and do not follow the theme; it is not meant for air — put it on the scene, check the capture and remove it.",
             "p17": "Alert duration depends on the amount of text: a short message stays for the time set for the event, while a long wish stays longer, at about 18 characters per second, but never more than twenty seconds. A half-screen donation message is no longer gone before it has been read.",
-            "p18": "The slot machine spins on a single donation at or above the threshold set in the inspector (“Donation from, amount”). Between donations the widget stays hidden and appears only while spinning. The same panel holds the reels: two to five of them, five sectors each with your own labels; the “Add reel” button and the cross in a reel header change their number. When the spin stops, the winning sectors light up and a phrase made of their labels appears under the reels for the configured time. You can test the widget without a donation with the test donation button in the Debug panel — it arrives like a real one.",
+            "p18": "The slot machine spins on a single donation at or above the threshold set in the inspector (“Donation from, amount”). Between donations the widget stays hidden and appears only while spinning. The same panel holds the reels: two to five of them, five sectors each with your own labels; the “Add reel” button and the cross in a reel header change their number. When the spin stops, the winning sectors light up and a phrase made of their labels appears under the reels for the configured time. The same phrase is sent as an alert: the scene's alert widget shows a card and the ticker adds a “Slot machine” line. You can test the widget without a donation with the test donation button in the Debug panel — it arrives like a real one.",
       "p15": "Goal + Hype Train is one panel for two events: normally it is the donation goal, and when Twitch starts a Hype Train it shows the train level and the bar to the next level for the duration of the train, then returns to the goal. The look comes from the goal of the current theme, so in Terminal it is a terminal window, in Grim HEX neon sectors, in Material You a gradient pill, and so on in every theme — the combo has no design of its own. If the theme has a 3D widget set enabled, the goal is taken from it — the same one the viewer sees on a separate bar. Goal, percentage and background settings are shared with the regular goal; the train timer is toggled separately."
     },
     "alertLayers": {

@@ -266,6 +266,7 @@
         case "cheer": return t("alert.cheer");
         case "donation": return t("alert.donation");
         case "ai": return t("alert.ai");
+        case "slot_result": return t("alert.slot");
         case "wheel_start": return t("alert.wheelStart");
         case "wheel_winner": return t("alert.wheelWinner");
         case "reward": return t("alert.reward");

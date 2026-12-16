@@ -299,12 +299,29 @@
         .join(" · ");
       this._resultEl.textContent = phrase || "—";
       this._resultEl.classList.add("is-visible");
+      this._emitAlert(phrase, resultMs);
       this._resultId = this.later(() => {
         this._resultId = null;
         this._resultEl.classList.remove("is-visible");
         this._reels.forEach((reel) => reel.classList.remove("is-won"));
         this.element.style.opacity = "0";
       }, resultMs);
+    }
+
+    // Выпавшая фраза уходит алертом через шину оверлея: карточку покажет
+    // алертный виджет текущей темы, а тикер добавит строку. Чужие события
+    // на ту же шину приходят как есть, цикл не возникает: shouldSpin
+    // реагирует только на donation.
+    _emitAlert(phrase, resultMs) {
+      const bus = this.context && this.context.bus;
+      const types = this.context && this.context.EVENT_TYPES;
+      if (!phrase || !bus || !types || !types.ALERT) return;
+      bus.emit(types.ALERT, {
+        kind: "slot_result",
+        user: phrase,
+        phrase,
+        durationMs: resultMs,
+      });
     }
   }
 
