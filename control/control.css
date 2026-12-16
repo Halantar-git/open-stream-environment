@@ -2851,7 +2851,7 @@ html, body { margin: 0; height: 100%; background: var(--md-surface-dim); color: 
 /* ---------- Слот-машина: подписи барабанов ---------- */
 .properties__slot-reel { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .properties__slot-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--md-on-surface-variant); }
-.properties__slot-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.properties__slot-inputs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%; }
 .properties__slot-inputs input[type="text"] {
   min-width: 0;
   font-family: var(--font-body);
