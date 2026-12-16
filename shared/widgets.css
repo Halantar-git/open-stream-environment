@@ -4595,7 +4595,7 @@
   box-sizing: border-box;
   font-family: var(--font-display, inherit);
   transition: opacity 180ms ease;
-  --slot-cell: 30cqh;
+  --slot-cell: 34cqh;
   --slot-radius: calc(var(--slot-cell) * 0.6882);
 }
 .slot__reels {
@@ -4696,25 +4696,17 @@
 .slot__result {
   flex: 0 0 auto;
   min-height: 1.2em;
-  max-width: 100%;
   text-align: center;
   font-weight: 800;
   font-size: clamp(10px, 6.5cqh, 26px);
-  line-height: 1.15;
   color: var(--md-primary, #7ee0d6);
   text-shadow: 0 0 1cqh color-mix(in srgb, var(--md-primary, #7ee0d6) 45%, transparent);
   opacity: 0;
   transform: translateY(0.4cqh);
   transition: opacity 200ms ease, transform 200ms ease;
-  /* Фраза занимает всю ширину панели и переносится, а не обрезается
-     многоточием: комбинация из пяти барабанов бывает длинной. Больше
-     трёх строк не даём, иначе текст выдавит барабаны с виджета. */
-  white-space: normal;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 .slot__result.is-visible {
   opacity: 1;
