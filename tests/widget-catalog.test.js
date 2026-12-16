@@ -318,6 +318,23 @@ describe("widget-catalog helpers", () => {
     expect(typeForAdd(undefined, layout, [])).toBeUndefined();
   });
 
+  test("у каждого виджета есть собственная пиктограмма", () => {
+    // Карточка в колонке виджетов, строка слоя и подпись на канвасе берут
+    // иконку по имени из каталога; без неё на месте значка пустота.
+    const { ICONS } = require("../shared/icons");
+    const missing = Object.values(WIDGET_TYPES)
+      .filter((def) => !def.icon || !ICONS[def.icon])
+      .map((def) => `${def.type} → ${def.icon || "(нет icon)"}`);
+    expect(missing).toEqual([]);
+  });
+
+  test("у вида алерта слот-машины есть пиктограмма", () => {
+    // Алертные виджеты всех тем рисуют значок по `ICONS[alert.kind]`;
+    // без ключа карточка алерта остаётся с пустым значком.
+    const { ICONS } = require("../shared/icons");
+    expect(ICONS.slot_result).toMatch(/<svg/);
+  });
+
   test("THREE_D_STYLES покрывает ровно все 3D-наборы виджетов", () => {
     const widgetThemes = new Set(
       Object.values(WIDGET_TYPES)
