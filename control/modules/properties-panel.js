@@ -402,7 +402,8 @@ export function initPropertiesPanel({
     const webcamNeon = type === "webcam" ? (raw.config && raw.config.neon ? 1 : 0) : "";
     const cameraCodec = type === "webcam" ? (state.cameraConfig && state.cameraConfig.codec) || "auto" : "";
     const guestSlotsSig = type === "webcam" ? (state.guestSlots || []).map((s) => `${s.slot}:${s.state}`).join(",") : "";
-    const sig = `${raw.id}|${raw.type}|${type}|${(raw.config && raw.config.name) || ""}|${micMode}|${micRotation}|${micMirror}|${webcamSource}|${webcamNeon}|${cameraCodec}|${(raw.config && raw.config.guestSlot) || ""}|${guestSlotsSig}|${(state.micDevices || []).length}|${(state.cameraDevices || []).length}`;
+    const snowReelCount = type === "slot-machine" ? (raw.config && Array.isArray(raw.config.reels) ? raw.config.reels.length : "") : "";
+    const sig = `${raw.id}|${raw.type}|${type}|${(raw.config && raw.config.name) || ""}|${micMode}|${micRotation}|${micMirror}|${webcamSource}|${webcamNeon}|${cameraCodec}|${(raw.config && raw.config.guestSlot) || ""}|${guestSlotsSig}|${(state.micDevices || []).length}|${(state.cameraDevices || []).length}|${snowReelCount}`;
     if (!force && sig === lastSig && propertiesEl.contains(document.activeElement)) return;
     lastSig = sig;
     const def = WIDGET_TYPES[type] || {};
@@ -996,6 +997,46 @@ export function initPropertiesPanel({
         </div>
         <div class="md-field"><label>${t("properties.snowColor")}</label><input type="text" id="pSnowColor" value="${escapeAttr(config.color || "#ffffff")}" placeholder="#ffffff"></div>
         <div class="properties__toggle-row"><label>${t("properties.snowReact")}</label>${switchHtml("pSnowReact", config.reactToAlerts !== false)}</div>`;
+    } else if (inst.type === "slot-machine") {
+      // Барабаны: 2–5 штук, на каждом по 5 подписей с секторами.
+      const slotDef = WIDGET_TYPES["slot-machine"] || {};
+      const fallbackReels = (slotDef.defaultConfig && slotDef.defaultConfig.reels) || [];
+      const rawReels = Array.isArray(config.reels) ? config.reels : fallbackReels;
+      const reels = rawReels.slice(0, 5).map((reel) => {
+        const list = Array.isArray(reel) ? reel.slice(0, 5).map((v) => String(v == null ? "" : v)) : [];
+        while (list.length < 5) list.push("");
+        return list;
+      });
+      while (reels.length < 2) reels.push(["", "", "", "", ""]);
+
+      const reelRows = reels
+        .map(
+          (labels, r) => `
+          <div class="properties__slot-reel">
+            <div class="properties__slot-head">
+              <span>${escapeHtml(t("properties.slotReel", { n: r + 1 }))}</span>
+              ${reels.length > 2 ? `<button class="layer-row__btn" type="button" data-slot-remove="${r}" title="${escapeAttr(t("properties.slotRemoveReel"))}">✕</button>` : ""}
+            </div>
+            <div class="properties__slot-inputs">
+              ${labels
+                .map(
+                  (text, s) =>
+                    `<input type="text" maxlength="24" data-slot-reel="${r}" data-slot-sector="${s}" value="${escapeAttr(text)}" placeholder="${escapeAttr(t("properties.slotSector", { n: s + 1 }))}">`,
+                )
+                .join("")}
+            </div>
+          </div>`,
+        )
+        .join("");
+
+      extraHtml = `
+        <div class="properties__row">
+          <div class="md-field"><label>${t("properties.slotThreshold")}</label><input type="number" id="pSlotMin" min="0" step="1" value="${Number(config.minDonation ?? 100)}"></div>
+          <div class="md-field"><label>${t("properties.slotSpinMs")}</label><input type="number" id="pSlotSpin" min="600" max="6000" step="100" value="${Number(config.spinMs ?? 1400)}"></div>
+        </div>
+        <div class="md-field"><label>${t("properties.slotReels")}</label></div>
+        ${reelRows}
+        ${reels.length < 5 ? `<button class="md-button md-button--tonal" type="button" id="pSlotAddReel">${escapeHtml(t("properties.slotAddReel"))}</button>` : ""}`;
     } else if (def.settings && Object.keys(def.settings).length) {
       // Пакетный виджет: набор полей и умолчания описаны в манифесте.
       extraHtml = Object.entries(def.settings)
@@ -1601,6 +1642,55 @@ export function initPropertiesPanel({
       );
       propertiesEl.querySelector("#pSnowColor").addEventListener("change", (e) => patchSnow({ color: e.target.value.trim() }));
       wireSwitch(propertiesEl.querySelector("#pSnowReact"), (on) => patchSnow({ reactToAlerts: on }));
+    } else if (inst.type === "slot-machine") {
+      const patchSlot = (config) => send(EVENT_TYPES.CMD_UPDATE_WIDGET, { id: inst.id, patch: { config } });
+      const slotDef = WIDGET_TYPES["slot-machine"] || {};
+      const fallbackReels = (slotDef.defaultConfig && slotDef.defaultConfig.reels) || [];
+      const rawReels = Array.isArray(config.reels) ? config.reels : fallbackReels;
+      const reels = rawReels.slice(0, 5).map((reel) => {
+        const list = Array.isArray(reel) ? reel.slice(0, 5).map((v) => String(v == null ? "" : v)) : [];
+        while (list.length < 5) list.push("");
+        return list;
+      });
+      while (reels.length < 2) reels.push(["", "", "", "", ""]);
+
+      const minInput = propertiesEl.querySelector("#pSlotMin");
+      if (minInput) {
+        minInput.addEventListener("change", (e) =>
+          patchSlot({ minDonation: Math.max(0, Math.round(Number(e.target.value) || 0)) }),
+        );
+      }
+      const spinInput = propertiesEl.querySelector("#pSlotSpin");
+      if (spinInput) {
+        spinInput.addEventListener("change", (e) =>
+          patchSlot({ spinMs: Math.max(600, Math.min(6000, Math.round(Number(e.target.value) || 1400))) }),
+        );
+      }
+
+      propertiesEl.querySelectorAll("[data-slot-reel]").forEach((input) => {
+        input.addEventListener("change", () => {
+          const r = Number(input.dataset.slotReel);
+          const s = Number(input.dataset.slotSector);
+          const next = reels.map((reel) => reel.slice());
+          if (!next[r]) return;
+          next[r][s] = input.value.trim().slice(0, 24);
+          patchSlot({ reels: next });
+        });
+      });
+      propertiesEl.querySelectorAll("[data-slot-remove]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const r = Number(btn.dataset.slotRemove);
+          if (reels.length <= 2) return;
+          patchSlot({ reels: reels.filter((_, i) => i !== r) });
+        });
+      });
+      const addBtn = propertiesEl.querySelector("#pSlotAddReel");
+      if (addBtn) {
+        addBtn.addEventListener("click", () => {
+          if (reels.length >= 5) return;
+          patchSlot({ reels: [...reels, ["", "", "", "", ""]] });
+        });
+      }
     } else if (def.settings && Object.keys(def.settings).length) {
       wirePluginSettings(inst, def);
     }

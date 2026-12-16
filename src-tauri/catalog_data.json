@@ -1,5 +1,5 @@
 {
-  "sourceHash": "f9650e4f1e69290b",
+  "sourceHash": "9c90bc2d3aeac515",
   "widgetTypes": {
     "alerts": {
       "type": "alerts",
@@ -520,6 +520,48 @@
         "wind": 0.2,
         "color": "#ffffff",
         "reactToAlerts": true
+      }
+    },
+    "slot-machine": {
+      "type": "slot-machine",
+      "label": "Слот-машина",
+      "description": "Барабаны с вашими надписями, крутятся от доната от суммы",
+      "icon": "widgetSlot",
+      "defaultGeometry": {
+        "x": 30,
+        "y": 38,
+        "w": 40,
+        "h": 24
+      },
+      "minW": 22,
+      "minH": 18,
+      "defaultConfig": {
+        "reels": [
+          [
+            "Кто",
+            "Что",
+            "Где",
+            "Когда",
+            "Зачем"
+          ],
+          [
+            "Стример",
+            "Чат",
+            "Модератор",
+            "Бот",
+            "Никто"
+          ],
+          [
+            "Сейчас",
+            "Сегодня",
+            "После рекламы",
+            "На том стриме",
+            "Никогда"
+          ]
+        ],
+        "minDonation": 100,
+        "spinMs": 1400,
+        "resultMs": 5000
       }
     },
     "timer": {

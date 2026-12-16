@@ -241,6 +241,7 @@
       soundboard: OW.SoundboardWidget,
       garland: OW.WidgetGarland,
       snow: OW.WidgetSnow,
+      "slot-machine": OW.WidgetSlotMachine,
       custom: OW.CustomWidget,
       grimhex: OW.WidgetGrimHex,
       musain: OW.WidgetMusain,

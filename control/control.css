@@ -2847,3 +2847,18 @@ html, body { margin: 0; height: 100%; background: var(--md-surface-dim); color: 
   .giveaway-participants { max-height: 200px; }
   .events-history__replay { padding: 0.4rem 0.6rem; }
 }
+
+/* ---------- Слот-машина: подписи барабанов ---------- */
+.properties__slot-reel { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.properties__slot-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--md-on-surface-variant); }
+.properties__slot-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.properties__slot-inputs input[type="text"] {
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--md-on-surface);
+  background: var(--md-surface-container-highest);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--shape-sm);
+  padding: 7px 9px;
+}

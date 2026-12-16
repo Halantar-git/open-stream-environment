@@ -473,6 +473,7 @@
   manager.register("soundboard", OW.SoundboardWidget);
   manager.register("garland", OW.WidgetGarland);
   manager.register("snow", OW.WidgetSnow);
+  manager.register("slot-machine", OW.WidgetSlotMachine);
   manager.register("custom", OW.CustomWidget);
   manager.register("grimhex", OW.WidgetGrimHex);
   manager.register("musain", OW.WidgetMusain);
