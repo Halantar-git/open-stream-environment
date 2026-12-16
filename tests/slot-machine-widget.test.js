@@ -105,6 +105,25 @@ describe("Слот-машина: выбор исходов", () => {
   });
 });
 
+describe("Слот-машина: серверный бросок", () => {
+  test("берёт первые сектора из slotRoll", () => {
+    expect(WidgetSlotMachine.winnersFromRoll([1, 3, 0, 4, 2], 3)).toEqual([1, 3, 0]);
+    expect(WidgetSlotMachine.winnersFromRoll([2, 2], 2)).toEqual([2, 2]);
+  });
+
+  test("короткий или битый бросок — кидаем сами", () => {
+    const first = WidgetSlotMachine.winnersFromRoll(undefined, 3);
+    expect(first.length).toBe(3);
+    expect(first.every((n) => n >= 0 && n < 5)).toBe(true);
+    const short = WidgetSlotMachine.winnersFromRoll([1], 3);
+    expect(short.length).toBe(3);
+  });
+
+  test("выходящие за границы значения прижимаются к 0..4", () => {
+    expect(WidgetSlotMachine.winnersFromRoll([-2, 9, "3"], 3)).toEqual([0, 4, 3]);
+  });
+});
+
 describe("Слот-машина: вывод результата в алерт", () => {
   const fakeWidget = (sink) => ({
     context: {

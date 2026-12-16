@@ -844,6 +844,18 @@ fn random_index(len: usize) -> usize {
     (value % len as u64) as usize
 }
 
+/// Исход слот-машины: пять секторов 0..4. Бросок считается здесь, а не в
+/// каждом Browser Source, иначе на двух сценах выпадали бы разные фразы.
+/// Виджет берёт первые `reels.len()` значений, а лишние не мешают: число
+/// барабанов настраивается от 2 до 5.
+pub fn slot_roll() -> Value {
+    const SECTORS: usize = 5;
+    let rolls: Vec<Value> = (0..SECTORS)
+        .map(|_| Value::from(random_index(SECTORS)))
+        .collect();
+    Value::Array(rolls)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1616,6 +1628,25 @@ mod tests {
         assert_eq!(result.reason, Some(EnqueueRejection::BelowMinAmount));
         assert_eq!(fixture.snapshot()["stats"]["filtered"], json!(1));
         fixture.stop();
+    }
+
+    #[test]
+    fn a_slot_roll_is_five_sectors_of_five() {
+        // Число секторов зашито в пяти вершинах призмы: на каждый барабан
+        // бросок даёт 0..4, а число барабанов (2–5) берёт первые значения.
+        let mut seen = [false; 5];
+        for _ in 0..200 {
+            let roll = slot_roll();
+            let list = roll.as_array().expect("массив");
+            assert_eq!(list.len(), 5);
+            for value in list {
+                let sector = value.as_u64().expect("число") as usize;
+                assert!(sector < 5, "сектор {sector} вне 0..4");
+                seen[sector] = true;
+            }
+        }
+        // За 1000 бросков все пять секторов обязаны попасться хотя бы раз.
+        assert!(seen.iter().all(|hit| *hit));
     }
 
     #[test]

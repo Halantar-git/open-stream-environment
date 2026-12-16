@@ -89,6 +89,17 @@
     return winners;
   }
 
+  // Исход из серверного броска (`slotRoll` в алерте): все Browser Sources
+  // должны показать одну комбинацию. Некорректный или короткий массив — как
+  // отсутствие: тогда кидаем сами (старый сервер без поля).
+  function winnersFromRoll(roll, count) {
+    if (!Array.isArray(roll) || roll.length < count) return pickWinners(count);
+    return roll.slice(0, count).map((value) => {
+      const sector = Math.round(Number(value));
+      return Number.isFinite(sector) ? Math.min(SECTORS - 1, Math.max(0, sector)) : 0;
+    });
+  }
+
   function drumTransform(angle) {
     return `translateZ(calc(var(--slot-radius) * -1)) rotateX(${angle}deg)`;
   }
@@ -105,6 +116,7 @@
     static RADIUS_FACTOR = RADIUS_FACTOR;
     static sanitizeReels = sanitizeReels;
     static pickWinners = pickWinners;
+    static winnersFromRoll = winnersFromRoll;
 
     static threshold(config) {
       return Math.max(0, num(config && config.minDonation, MIN_DONATION));
@@ -151,12 +163,12 @@
       const types = this.context && this.context.EVENT_TYPES;
       if (types && types.ALERT) {
         this.subscribe(types.ALERT, (alert) => {
-          if (WidgetSlotMachine.shouldSpin(this.config, alert)) this.spin();
+          if (WidgetSlotMachine.shouldSpin(this.config, alert)) this.spin(alert && alert.slotRoll);
         });
       }
       // Кнопка «Прокрутить» в панели «Отладка» крутит машину в обход порога.
       if (types && types.CMD_TEST_SLOT) {
-        this.subscribe(types.CMD_TEST_SLOT, () => this.spin());
+        this.subscribe(types.CMD_TEST_SLOT, (payload) => this.spin(payload && payload.slotRoll));
       }
     }
 
@@ -236,7 +248,7 @@
       this.element.style.opacity = "0";
     }
 
-    spin() {
+    spin(roll) {
       if (this._spinning) return false;
       const { reels, spinMs, resultMs } = this.settings();
       if (!this._drums.length) return false;
@@ -251,7 +263,7 @@
       this._resultEl.textContent = "";
       this._reels.forEach((reel) => reel.classList.remove("is-won"));
 
-      const winners = pickWinners(reels.length);
+      const winners = winnersFromRoll(roll, reels.length);
       const gap = Math.max(150, Math.round(spinMs * 0.45));
       let settled = 0;
 

@@ -1643,6 +1643,15 @@ impl Diagnostics {
     /// Опубликовать алерт: при выключенной очереди — сразу в шину, иначе в
     /// очередь (как `publishAlert` в JS).
     pub fn publish_alert(&self, alert: &Value, meta: &EnqueueMeta) -> EnqueueOutcome {
+        let mut prepared = alert.clone();
+        if let Value::Object(map) = &mut prepared {
+            if map.get("kind").and_then(Value::as_str) == Some("donation")
+                && map.get("slotRoll").is_none()
+            {
+                map.insert("slotRoll".to_string(), crate::alerts::slot_roll());
+            }
+        }
+        let alert = &prepared;
         if !self.queue_enabled() {
             let text = json!({ "type": event_types::ALERT, "payload": alert }).to_string();
             self.clients.broadcast_text(&text);
@@ -3451,11 +3460,25 @@ fn publish_alert_static(
 ) {
     let mut with_duration = alert.clone();
     if let Value::Object(map) = &mut with_duration {
-        let kind = map.get("kind").and_then(Value::as_str).unwrap_or("follow");
-        let message = map.get("message").and_then(Value::as_str).unwrap_or("");
-        let duration = crate::protocol::alert_duration_for(kind, message);
+        let kind = map
+            .get("kind")
+            .and_then(Value::as_str)
+            .unwrap_or("follow")
+            .to_string();
+        let message = map
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let duration = crate::protocol::alert_duration_for(&kind, &message);
         map.entry("durationMs".to_string())
             .or_insert(Value::from(duration));
+        // Слот-машина: исход доната считается один раз здесь, на сервере, и
+        // уезжает в том же кадре алерта — все Browser Sources показывают одну
+        // и ту же комбинацию.
+        if kind == "donation" {
+            map.insert("slotRoll".to_string(), crate::alerts::slot_roll());
+        }
     }
     let enabled = {
         let config = config.lock().unwrap_or_else(|error| error.into_inner());
@@ -3646,7 +3669,16 @@ fn build_alert_queue(
     let play_clients = Arc::clone(&clients);
     let play_config = Arc::clone(&config);
     let on_play: Arc<PlayFn> = Arc::new(move |item: &Value| {
-        let text = json!({ "type": event_types::ALERT, "payload": item }).to_string();
+        // Исход слот-машины добавляется в момент показа: очередь хранит только
+        // свои поля и чужие (slotRoll) отбрасывает, а бросок нужен один на все
+        // Browser Sources именно тогда, когда карточка выходит в эфир.
+        let mut payload = item.clone();
+        if let Value::Object(map) = &mut payload {
+            if map.get("kind").and_then(Value::as_str) == Some("donation") {
+                map.insert("slotRoll".to_string(), crate::alerts::slot_roll());
+            }
+        }
+        let text = json!({ "type": event_types::ALERT, "payload": payload }).to_string();
         play_clients.broadcast_text(&text);
         // Медиа доната играет вместе с его алертом, а не в момент постановки
         // в очередь: иначе звук/видео обгоняли бы карточку на несколько секунд.

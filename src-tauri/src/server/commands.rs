@@ -344,8 +344,13 @@ pub fn handle_message(
         }
         event_types::CMD_TEST_SLOT => {
             // Кнопка «Отладка»: крутит слот-машину в обход порога доната,
-            // как тестовый алерт обходит настоящие события.
-            broadcast(diagnostics, event_types::CMD_TEST_SLOT, json!({}));
+            // как тестовый алерт обходит настоящие события. Исход — как у
+            // настоящего доната: серверный, один на все Browser Sources.
+            broadcast(
+                diagnostics,
+                event_types::CMD_TEST_SLOT,
+                json!({ "slotRoll": crate::alerts::slot_roll() }),
+            );
         }
         event_types::CMD_SEND_CHAT => {
             // Отправка асинхронная, а команда синхронная: задачу заводим в фоне и
