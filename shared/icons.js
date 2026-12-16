@@ -36,6 +36,7 @@
     ai: `<svg viewBox="0 0 24 24" ${stroke}><path d="M12 3l1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7L12 3z"/><path d="M5 15l.9 2.1L8 18l-2.1.9L5 21l-.9-2.1L2 18l2.1-.9L5 15z"/></svg>`,
     raid: `<svg viewBox="0 0 24 24" ${stroke}><path d="M3 12h10M9 7l5 5-5 5"/><circle cx="17.5" cy="8" r="1.6"/><circle cx="19.5" cy="13" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/></svg>`,
     hype_train: `<svg viewBox="0 0 24 24" ${stroke}><path d="M5 4h10a3 3 0 0 1 3 3v8H5z"/><path d="M5 11h13M5 15h13"/><circle cx="8" cy="18.5" r="1.5"/><circle cx="15" cy="18.5" r="1.5"/><path d="M3 7H1.5M3 11H1.5"/></svg>`,
+    slot_result: `<svg viewBox="0 0 24 24" ${stroke}><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="16" rx="1.5"/><rect x="16" y="4" width="5" height="16" rx="1.5"/><path d="M2 12h20"/><path d="M5.5 8v.5M12 8v.5M18.5 8v.5M5.5 16v.5M12 16v.5M18.5 16v.5"/></svg>`,
     // widget-type icons for the editor library rail
     widgetAlerts: `<svg viewBox="0 0 24 24" ${stroke}><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/><circle cx="12" cy="12" r="3.4"/></svg>`,
     widgetGoal: `<svg viewBox="0 0 24 24" ${stroke}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>`,

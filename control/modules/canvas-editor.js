@@ -775,6 +775,26 @@ export function initCanvasEditor({
       case "snow": {
         return snowPreview(config);
       }
+      case "slot-machine": {
+        const tokens = state.appearance.tokens || {};
+        const bg = tokens["--panel-bg"] || "rgba(13, 17, 23, 0.92)";
+        const border = tokens["--panel-border"] || "1px solid #30363d";
+        const radius = tokens["--panel-radius"] || "8px";
+        const accent = tokens["--md-primary"] || "#7ee0d6";
+        const text = tokens["--md-on-surface"] || "#c9d1d9";
+        const reels = (Array.isArray(config.reels) && config.reels.length ? config.reels : [["Кто"], ["Что"], ["Где"]]).slice(0, 5);
+        const cells = reels
+          .map((sectors) => {
+            const list = Array.isArray(sectors) ? sectors : [];
+            const word = list[2] || list[0] || "?";
+            return `<div style="flex:1;min-width:0;display:flex;align-items:center;justify-content:center;padding:2px 4px;border:1px solid ${escapeAttr(accent)};border-radius:4px;background:rgba(255,255,255,0.04);color:${escapeAttr(text)};font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(word)}</div>`;
+          })
+          .join("");
+        return `<div style="position:relative;height:100%;box-sizing:border-box;background:${escapeAttr(bg)};border:${escapeAttr(border)};border-radius:${escapeAttr(radius)};display:flex;align-items:center;gap:6px;padding:6px 8px;overflow:hidden;">
+          <div style="position:absolute;left:0;right:0;top:50%;height:8px;transform:translateY(-50%);border-top:2px solid ${escapeAttr(accent)};border-bottom:2px solid ${escapeAttr(accent)};opacity:0.45;pointer-events:none;"></div>
+          ${cells}
+        </div>`;
+      }
       case "grimhex": {
         const primary = (state.appearance.tokens && state.appearance.tokens["--md-primary"]) || "#FF1800";
         return `<div class="widget-grimhex-preview">
