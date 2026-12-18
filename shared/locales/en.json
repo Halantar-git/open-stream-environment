@@ -2064,7 +2064,7 @@
       "p2": "Available scenes: Start, BRB, Main, Just Chatting, Guests, End, Fortune Wheel, Poll and Pause.",
       "p3": "Just Chatting shows a large chat feed and alerts, leaving room for your webcam on the left.",
       "p4": "The “Set up scenes in OBS” button in the OBS WebSocket settings creates the sources for the scenes — it puts the right URL into each one. You can still copy a scene's URL manually in the “OBS Browser Source” panel on the right of the editor. Switch scenes from the remote or Stream Deck. Each scene can show a banner (title, subtitle, socials, recent events) and a countdown timer.",
-      "p5": "Scenes have a countdown timer: enable Timer, set the duration in seconds and the text shown when it ends. It starts when the scene is activated, survives an OBS browser-source reload and is not reset by settings changes; when entering through a splash it starts after the splash finishes.",
+      "p5": "Scenes have a countdown timer: enable Timer, set the duration in seconds and the text shown when it ends. It starts when the scene is activated — from the remote, by a channel reward or when you switch directly in OBS — survives an OBS browser-source reload and is not reset by settings changes; when entering through a splash it starts after the splash finishes. If OBS is not connected or the scene is opened in the panel preview, the countdown runs from page load.",
       "p6": "The Guests scene is for talking with guests: four guest frames in a two-by-two grid with chat on the right. The frames are bound to multicam slots, so a participant invited in Settings → Guest cameras appears in their own tile without editing the layout; the name and frame are set in the widget inspector."
     },
     "splashes": {

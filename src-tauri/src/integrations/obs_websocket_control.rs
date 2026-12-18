@@ -49,6 +49,9 @@ struct Session {
     next_id: Arc<AtomicU64>,
     /// Куда уходят события шины (`camera_angle_changed` и подобные).
     emit: EmitFn,
+    /// Настройки OBS: по `sceneMap` событие OBS `CurrentProgramSceneChanged`
+    /// превращается в роль сцены OSE.
+    config: Arc<dyn Fn() -> Value + Send + Sync>,
     /// Имена сцен, полученные от OBS при подключении и по `SceneListChanged`.
     /// Нужны для синхронной проверки: есть ли сцена заставки, прежде чем
     /// откладывать переход до `video_splash_ended`.
@@ -107,6 +110,7 @@ impl ObsClient {
             connected: Arc::new(AtomicBool::new(false)),
             next_id: Arc::new(AtomicU64::new(1)),
             emit: Arc::clone(&emit),
+            config: Arc::clone(&self.config),
             scenes: Arc::new(Mutex::new(HashSet::new())),
         };
         *self.lock(&self.session) = Some(session.clone());
@@ -773,18 +777,30 @@ async fn handle_message(
             let _ = transport.send(format!("{frame}")).await;
         }
         Some(5) => {
-            // Сцены добавили или удалили — кэш должен совпадать с OBS, иначе
-            // переход снова либо зависнет, либо зря пропустит заставку.
             let Some(d) = msg.get("d") else {
                 return;
             };
-            if d.get("eventType").and_then(Value::as_str) == Some("SceneListChanged") {
-                let names = scene_names(d.get("eventData"));
-                emit(scenes_event(&names));
-                *session
-                    .scenes
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner()) = names;
+            match d.get("eventType").and_then(Value::as_str) {
+                // Сцены добавили или удалили — кэш должен совпадать с OBS,
+                // иначе переход снова либо зависнет, либо зря пропустит заставку.
+                Some("SceneListChanged") => {
+                    let names = scene_names(d.get("eventData"));
+                    emit(scenes_event(&names));
+                    *session
+                        .scenes
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner()) = names;
+                }
+                // OBS сам сменил сцену (окно OBS, горячая клавиша, Stream Deck):
+                // сообщаем роль сцены OSE, чтобы таймер и пульт знали о переходе.
+                Some("CurrentProgramSceneChanged") => {
+                    if let Some(event) =
+                        program_scene_event(&(session.config)(), d.get("eventData"))
+                    {
+                        emit(event);
+                    }
+                }
+                _ => {}
             }
         }
         Some(7) => {
@@ -919,6 +935,42 @@ fn scenes_event(names: &HashSet<String>) -> Value {
 /// Событие шины в форме `bus.emit`.
 fn bus_event(kind: &str, payload: Value) -> Value {
     serde_json::json!({ "type": kind, "payload": payload })
+}
+
+/// Роль сцены OSE для только что показанной в OBS сцены.
+///
+/// Имя OBS ищется среди значений `obs.sceneMap` без учёта регистра. Сцена,
+/// которой в маппинге нет, — это игровой экран, то есть `main`: активная
+/// служебная сцена больше не показана. Заставка (`video`) роль не меняет:
+/// она играет перед целевой сценой, и отсчёт стартует уже на ней.
+fn program_scene_event(config: &Value, event_data: Option<&Value>) -> Option<Value> {
+    let scene_name = event_data
+        .and_then(|data| data.get("sceneName"))
+        .map(crate::state::js_string)
+        .unwrap_or_default();
+    if scene_name.trim().is_empty() {
+        return None;
+    }
+    let map = config.get("sceneMap").cloned().unwrap_or(Value::Null);
+    let role = map
+        .as_object()
+        .and_then(|entries| {
+            entries
+                .iter()
+                .find(|(_, value)| {
+                    let mapped = crate::state::js_string(value);
+                    !mapped.trim().is_empty() && scene_name_eq(&mapped, &scene_name)
+                })
+                .map(|(role, _)| role.clone())
+        })
+        .unwrap_or_else(|| "main".to_string());
+    if role == "video" {
+        return None;
+    }
+    Some(serde_json::json!({
+        "type": "obs_program_scene",
+        "payload": { "scene": role, "obsScene": scene_name },
+    }))
 }
 
 #[cfg(test)]
@@ -1123,6 +1175,26 @@ mod tests {
         ));
         let result = client.request("GetVersion", &json!({})).await;
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn a_program_scene_change_maps_obs_scene_to_role() {
+        let config = json!({
+            "sceneMap": { "main": "Основной", "start": "Старт", "video": "Заставка" }
+        });
+        let event = program_scene_event(&config, Some(&json!({ "sceneName": "старт" })))
+            .expect("событие сцены");
+        assert_eq!(event["type"], json!("obs_program_scene"));
+        assert_eq!(event["payload"]["scene"], json!("start"));
+
+        // Сцены нет в маппинге — значит, это игровой экран, активна main.
+        let game = program_scene_event(&config, Some(&json!({ "sceneName": "Game" })))
+            .expect("событие сцены");
+        assert_eq!(game["payload"]["scene"], json!("main"));
+
+        // Заставка и пустое имя роль не меняют.
+        assert!(program_scene_event(&config, Some(&json!({ "sceneName": "Заставка" }))).is_none());
+        assert!(program_scene_event(&config, Some(&json!({ "sceneName": "" }))).is_none());
     }
 
     #[tokio::test]

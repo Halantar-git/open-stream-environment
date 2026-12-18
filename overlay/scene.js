@@ -35,6 +35,9 @@
   let sceneStartedAt = null;
   let currentScene = null;
   let ws = null;
+  // Момент загрузки страницы: OBS с выгрузкой невидимых источников грузит
+  // её ровно тогда, когда сцену показали.
+  const pageLoadedAt = Date.now();
 
   const sceneTimer = window.SceneTimer.createSceneTimer();
 
@@ -150,16 +153,20 @@
 
   // Обратный отсчёт привязан к моменту активации сцены (sceneStartedAt), а не к
   // загрузке страницы: перезагрузка/реконнект OBS-источника не сбрасывает таймер,
-  // а обычные обновления STATE / SCENES_UPDATE его не перезапускают. Отсчёт идёт
-  // только пока сцена активна; в остальных случаях показывается полная длительность.
+  // а обычные обновления STATE / SCENES_UPDATE его не перезапускают. Если
+  // приложение не знает активную сцену (OBS не подключён, превью в панели),
+  // отсчёт идёт от загрузки страницы — так таймер работает и при переключении
+  // сцены прямо в OBS. Пока показана другая служебная сцена, ЧЧ:ММ статично.
   function applyTimer(scene) {
     doneText = localizedField("timerDoneText", scene.timerDoneText);
+    const tracked = activeScene === sceneType && typeof sceneStartedAt === "number";
+    const unknown = activeScene === null || activeScene === "main";
     sceneTimer.apply(
       {
         showTimer: scene.showTimer,
         duration: scene.timerDuration,
-        isActive: activeScene === sceneType,
-        startedAt: sceneStartedAt,
+        isActive: tracked || unknown,
+        startedAt: tracked ? sceneStartedAt : pageLoadedAt,
       },
       (state) => {
         updateTimerDisplay(state.timeLeft, state.totalDuration);

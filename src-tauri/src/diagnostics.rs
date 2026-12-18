@@ -3180,6 +3180,37 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
             // Ответ ИИ-персонажа DonateX — отдельному виджету, а не алертам.
             broadcast_clients(clients, event_types::DONATEX_AI_EVENT, payload);
         }
+        "obs_program_scene" => {
+            // Сцену переключили прямо в OBS: ставим её активной и заново
+            // запускаем отсчёт, как полноценный `SCENE_SET`. Своя смена сцены
+            // (пульт, награда, заставка) уже записала роль — повторное событие
+            // OBS не должно сбрасывать таймер.
+            let role = payload
+                .get("scene")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if role.is_empty() {
+                return;
+            }
+            let started_at = {
+                let mut runtime = runtime.lock().unwrap_or_else(|error| error.into_inner());
+                if runtime.active_scene() == role {
+                    return;
+                }
+                let now = chrono::Utc::now().timestamp_millis();
+                runtime.set_active_scene(&json!(role), now);
+                runtime.scene_started_at()
+            };
+            broadcast_clients(
+                clients,
+                event_types::REMOTE_ACTION,
+                json!({
+                    "action": "SCENE_SET",
+                    "payload": { "scene": role, "startedAt": started_at },
+                }),
+            );
+        }
         "camera_angle_changed" => {
             let active = payload
                 .get("activeCameraAngle")
