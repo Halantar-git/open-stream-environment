@@ -316,7 +316,7 @@
 
     <aside class="da-panel" id="daPanel" hidden>
       <header class="da-panel__header">
-        <span class="da-panel__title" data-i18n="da.title">DonationAlerts</span>
+        <span class="da-panel__title" data-i18n="da.title">Donate</span>
         <span class="da-panel__chip" id="daStatusChip"><span class="da-panel__chip-dot"></span></span>
         <button class="da-panel__close" id="daCloseBtn" aria-label="Закрыть" data-i18n-title="common.close">×</button>
       </header>
@@ -343,6 +343,16 @@
             <span data-i18n="settings.daVoiceEnabled">Озвучка от DonationAlerts (голос сервиса)</span>
           </label>
           <button class="da-btn da-btn--wide" id="daConsoleBtn" data-i18n="da.openConsole">Кабинет приложения</button>
+        </section>
+
+        <section class="da-block">
+          <div class="da-block__title" data-i18n="da.donatexQueue">Очередь DonateX</div>
+          <div class="da-row">
+            <button class="da-btn" id="dxSkipCurrentBtn" data-i18n="da.donatexSkipCurrent">Скип текущего</button>
+            <button class="da-btn" id="dxSkipAllBtn" data-i18n="da.donatexSkipAll">Очистить очередь</button>
+          </div>
+          <button class="da-btn da-btn--wide" id="dxMusicSkipBtn" data-i18n="da.donatexMusicSkip">Пропустить трек</button>
+          <div class="da-status" id="dxStatus" hidden></div>
         </section>
 
         <section class="da-block">

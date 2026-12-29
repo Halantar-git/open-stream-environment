@@ -49,6 +49,9 @@ const DONATIONS_REFRESH_DEBOUNCE_MS = 400;
 // кнопку: у DonationAlerts лимит запросов, и без снятия блокировки панель
 // выглядела бы зависшей, если ответ потеряется.
 const RECOVER_TIMEOUT_MS = 30000;
+// Столько ждём ответ DonateX на скип, прежде чем разблокировать кнопки: сеть
+// могла моргнуть, а вечно залипшая кнопка выглядит поломкой.
+const DONATEX_TIMEOUT_MS = 15000;
 
 export function initDonationAlertsPanel({ t, ICONS, send, EVENT_TYPES, state, showToast, statusText, statusClass, utils }) {
   const { escapeHtml, escapeAttr, formatMoney, currencySymbol, formatSessionAmount, formatEventTime } = utils;
@@ -68,6 +71,10 @@ export function initDonationAlertsPanel({ t, ICONS, send, EVENT_TYPES, state, sh
   const donationsMeta = el("daDonationsMeta");
   const sessionOnlyInput = el("daDonationsSessionOnly");
   const sessionStats = el("daSessionStats");
+  const dxSkipCurrentBtn = el("dxSkipCurrentBtn");
+  const dxSkipAllBtn = el("dxSkipAllBtn");
+  const dxMusicSkipBtn = el("dxMusicSkipBtn");
+  const dxStatus = el("dxStatus");
 
   let status = "not_configured";
   let auth = { connected: false, refreshable: false, userId: "", expiresAt: 0 };
@@ -93,6 +100,10 @@ export function initDonationAlertsPanel({ t, ICONS, send, EVENT_TYPES, state, sh
   let sessionOnly = false;
   let sessionStartedAt = 0;
   let sessionCounts = { count: 0, amount: 0, currency: "", amounts: null };
+  let donatexHasToken = false;
+  let donatexPending = false;
+  let donatexPendingTimer = null;
+  let donatexNotice = null; // { ok, key, params? } — последний ответ DonateX
 
   function formatTime(ts) {
     const date = new Date(Number(ts) || Date.now());
@@ -204,12 +215,94 @@ export function initDonationAlertsPanel({ t, ICONS, send, EVENT_TYPES, state, sh
     if (payload.connectionStatus && payload.connectionStatus.donationAlerts) {
       status = payload.connectionStatus.donationAlerts;
     }
+    if (payload.donatex) donatexHasToken = payload.donatex.hasToken === true;
     // Граница текущей сессии нужна режиму «только этот стрим».
     if (payload.sessionStartedAt !== undefined) sessionStartedAt = Number(payload.sessionStartedAt) || 0;
     // Счёт стрима живёт отдельным событием, но в снимке он тоже есть — иначе
     // только что подключённая панель показывала бы ноль до первого доната.
     if (payload.sessionDonations) applySessionStats(payload.sessionDonations);
     render();
+  }
+
+  // ---- очередь DonateX ----
+
+  function setDonatexPending(value) {
+    donatexPending = !!value;
+    if (donatexPendingTimer) {
+      clearTimeout(donatexPendingTimer);
+      donatexPendingTimer = null;
+    }
+    if (donatexPending) {
+      donatexPendingTimer = setTimeout(() => {
+        donatexPending = false;
+        donatexPendingTimer = null;
+        donatexNotice = { ok: false, key: "da.donatexError", params: { error: "timeout" } };
+        renderDonatex();
+      }, DONATEX_TIMEOUT_MS);
+    }
+    renderDonatex();
+  }
+
+  function showDonatexResult(result) {
+    if (!result) return;
+    clearTimeout(donatexPendingTimer);
+    donatexPendingTimer = null;
+    donatexPending = false;
+
+    if (result.ok === true) {
+      if (result.action === "skipAll") {
+        const count = Number(result.skippedCount) || 0;
+        donatexNotice = count > 0
+          ? { ok: true, key: "da.donatexCleared", params: { count } }
+          : { ok: true, key: "da.donatexNothing" };
+      } else if (result.action === "musicSkip") {
+        donatexNotice = result.skipped === false
+          ? { ok: true, key: "da.donatexNothing" }
+          : { ok: true, key: "da.donatexMusicSkipped" };
+      } else {
+        donatexNotice = result.skipped === false
+          ? { ok: true, key: "da.donatexNothing" }
+          : { ok: true, key: "da.donatexSkipped" };
+      }
+    } else {
+      const error = String(result.error || "");
+      donatexNotice = error === "not_configured"
+        ? { ok: false, key: "da.donatexNoToken" }
+        : { ok: false, key: "da.donatexError", params: { error } };
+    }
+    renderDonatex();
+  }
+
+  function renderDonatex() {
+    const buttons = [dxSkipCurrentBtn, dxSkipAllBtn, dxMusicSkipBtn].filter(Boolean);
+    const disabled = donatexPending || !donatexHasToken;
+    buttons.forEach((btn) => {
+      btn.disabled = disabled;
+    });
+    if (!dxStatus) return;
+
+    if (!donatexHasToken) {
+      dxStatus.hidden = false;
+      dxStatus.classList.add("is-error");
+      dxStatus.textContent = t("da.donatexNoToken");
+    } else if (donatexPending) {
+      dxStatus.hidden = false;
+      dxStatus.classList.remove("is-error");
+      dxStatus.textContent = t("da.donatexSending");
+    } else if (donatexNotice) {
+      dxStatus.hidden = false;
+      dxStatus.classList.toggle("is-error", !donatexNotice.ok);
+      dxStatus.textContent = t(donatexNotice.key, donatexNotice.params);
+    } else {
+      dxStatus.hidden = true;
+    }
+  }
+
+  function sendDonatexCommand(command) {
+    if (donatexPending || !donatexHasToken) return;
+    donatexNotice = null;
+    setDonatexPending(true);
+    send(command, {});
   }
 
   function setRecovering(value) {
@@ -423,6 +516,7 @@ export function initDonationAlertsPanel({ t, ICONS, send, EVENT_TYPES, state, sh
   function render() {
     renderFacts();
     renderSessionStats();
+    renderDonatex();
 
     if (chip) {
       chip.className = `da-panel__chip ${statusClass ? statusClass(status) : ""}`;
@@ -511,6 +605,18 @@ export function initDonationAlertsPanel({ t, ICONS, send, EVENT_TYPES, state, sh
 
   on("daTestDonationBtn", "click", () => send(EVENT_TYPES.CMD_TEST_ALERT, { kind: "donation" }));
 
+  if (dxSkipCurrentBtn) {
+    dxSkipCurrentBtn.addEventListener("click", () => sendDonatexCommand(EVENT_TYPES.CMD_DONATEX_SKIP_CURRENT));
+  }
+  if (dxSkipAllBtn) {
+    dxSkipAllBtn.addEventListener("click", () => {
+      if (confirm(t("da.donatexSkipAllConfirm"))) sendDonatexCommand(EVENT_TYPES.CMD_DONATEX_SKIP_ALL);
+    });
+  }
+  if (dxMusicSkipBtn) {
+    dxMusicSkipBtn.addEventListener("click", () => sendDonatexCommand(EVENT_TYPES.CMD_DONATEX_MUSIC_SKIP));
+  }
+
   on("daConsoleBtn", "click", () => window.desktop?.openExternal?.("https://www.donationalerts.com/application/clients"));
 
   if (recoverBtn) {
@@ -541,6 +647,7 @@ export function initDonationAlertsPanel({ t, ICONS, send, EVENT_TYPES, state, sh
     applyStatus,
     applySessionStats,
     showRecoverResult,
+    showDonatexResult,
     refreshDonations,
     setOpen,
     toggle,

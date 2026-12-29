@@ -85,6 +85,7 @@
     CHAT_HUD_CONFIG_UPDATE: "chat_hud_config_update", // { config } — chat HUD window geometry/opacity/font (after save)
     REWARD_TTS: "reward_tts", // { text } — server -> overlay: speak a channel-point reward phrase
     TWITCH_ACTION_RESULT: "twitch_action_result", // { action, ok, message?, error? } — server -> control: clip/marker feedback
+    DONATEX_QUEUE_RESULT: "donatex_queue_result", // { action: 'skipCurrent'|'skipAll'|'musicSkip', ok, skipped?, skippedCount?, error? } — итог кнопок очереди DonateX
     STREAM_INFO_RESULT: "stream_info_result", // { action: 'load'|'apply', twitch, youtube } — название/категория/теги/описание эфира; `error: 'disabled'` — сервис выключен и ничего не получал
     STREAM_CATEGORIES_RESULT: "stream_categories_result", // { service: 'twitch'|'youtube', query, ok, items: [{ id, name }] } — подсказки категорий
     CHANNEL_EMOTES: "channel_emotes", // { emotes: [{ name, url }] } — родные смайлы канала; анонимному IRC они не видны
@@ -138,6 +139,9 @@
     CMD_ALERT_QUEUE_CLEAR: "cmd_alert_queue_clear", // {} — убрать ожидающих
     CMD_ALERT_QUEUE_CONFIG: "cmd_alert_queue_config", // { minAmount?, mergeSameUser?, mergeWindowSec? }
     CMD_RECOVER_DONATIONS: "cmd_recover_donations", // { limit? } — подтянуть с DonationAlerts пропущенные донаты
+    CMD_DONATEX_SKIP_CURRENT: "cmd_donatex_skip_current", // {} — скип текущего доната очереди DonateX
+    CMD_DONATEX_SKIP_ALL: "cmd_donatex_skip_all", // {} — очистить очередь донатов DonateX
+    CMD_DONATEX_MUSIC_SKIP: "cmd_donatex_music_skip", // {} — пропустить трек музыкального виджета DonateX
     CMD_RESET_SESSION_STATS: "cmd_reset_session_stats", // {} — обнулить счёт донатов текущего стрима
     CMD_TEST_CHAT: "cmd_test_chat", // { message? }
     CMD_TEST_SLOT: "cmd_test_slot", // {} — тестовая прокрутка слот-машины в обход порога

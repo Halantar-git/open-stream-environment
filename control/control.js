@@ -4794,6 +4794,9 @@ const { EVENT_TYPES } = window.SharedEvents;
       case EVENT_TYPES.TWITCH_ACTION_RESULT:
         showTwitchActionResult(msg.payload || {});
         break;
+      case EVENT_TYPES.DONATEX_QUEUE_RESULT:
+        daPanel.showDonatexResult(msg.payload || {});
+        break;
       case EVENT_TYPES.STREAM_INFO_RESULT:
         handleStreamInfoResult(msg.payload || {});
         break;

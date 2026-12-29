@@ -165,6 +165,57 @@ pub async fn fetch_music_current(token: &str) -> Result<Option<Value>, String> {
     Ok(music_track_from_current(&payload))
 }
 
+/// POST к DonateX с external token: общий путь для управления очередью.
+///
+/// Пустой токен — `not_configured`: панель показывает подсказку, а не
+/// невнятную ошибку сети. `204` (скип по ID) — пустое тело, отдаём `{}`.
+async fn post_action(token: &str, path: &str) -> Result<Value, String> {
+    if token.trim().is_empty() {
+        return Err("not_configured".to_string());
+    }
+    let response = http_client()
+        .post(format!("https://donatex.gg/api{path}"))
+        .bearer_auth(token)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    let status = response.status();
+    if status == reqwest::StatusCode::NO_CONTENT {
+        return Ok(json!({}));
+    }
+    let body = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        let message = serde_json::from_str::<Value>(&body)
+            .ok()
+            .and_then(|payload| {
+                payload
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
+            .unwrap_or_else(|| format!("status {}", status));
+        return Err(message);
+    }
+    Ok(serde_json::from_str::<Value>(&body).unwrap_or_else(|_| json!({})))
+}
+
+/// Скип текущего доната очереди DonateX (или первого ожидающего, если на
+/// экране ничего нет) — `POST /api/v1/donations/skip-current`.
+pub async fn skip_current_donation(token: &str) -> Result<Value, String> {
+    post_action(token, "/v1/donations/skip-current").await
+}
+
+/// Очистка очереди донатов DonateX — `POST /api/v1/donations/skip-all`.
+pub async fn skip_all_donations(token: &str) -> Result<Value, String> {
+    post_action(token, "/v1/donations/skip-all").await
+}
+
+/// Скип текущего трека музыкального виджета DonateX.
+pub async fn skip_current_music(token: &str) -> Result<Value, String> {
+    post_action(token, "/v1/music/skip-current").await
+}
+
 /// Название ролика YouTube: DonateX отдаёт в музыке только ссылку, а в
 /// карточке нужно что-то понятнее адреса. Ошибка или не-YouTube ссылка
 /// просто оставляют название пустым.

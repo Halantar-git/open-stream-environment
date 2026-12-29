@@ -1217,7 +1217,7 @@ impl Diagnostics {
         has_link && crate::state::layout::has_music_widget(&self.database, &config)
     }
 
-    fn donatex_external_token(&self) -> String {
+    pub fn donatex_external_token(&self) -> String {
         self.config()
             .get("donatex")
             .and_then(|service| service.get("externalToken"))

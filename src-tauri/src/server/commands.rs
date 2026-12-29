@@ -1210,6 +1210,50 @@ pub fn handle_message(
             }
             broadcast_state(diagnostics);
         }
+        event_types::CMD_DONATEX_SKIP_CURRENT
+        | event_types::CMD_DONATEX_SKIP_ALL
+        | event_types::CMD_DONATEX_MUSIC_SKIP => {
+            // Очередь DonateX живёт в их сервисе, поэтому кнопки панели — это
+            // запрос к их API с external token, как skip в кабинете. Ответ уходит
+            // отдельным кадром: панель показывает, что скипнуто и без ошибки ли.
+            let action = match kind {
+                event_types::CMD_DONATEX_SKIP_CURRENT => "skipCurrent",
+                event_types::CMD_DONATEX_SKIP_ALL => "skipAll",
+                _ => "musicSkip",
+            };
+            let token = diagnostics.donatex_external_token();
+            let clients = diagnostics.clients_arc();
+            std::mem::drop(tauri::async_runtime::spawn(async move {
+                let result = match action {
+                    "skipCurrent" => {
+                        crate::integrations::donatex::skip_current_donation(&token).await
+                    }
+                    "skipAll" => crate::integrations::donatex::skip_all_donations(&token).await,
+                    _ => crate::integrations::donatex::skip_current_music(&token).await,
+                };
+                let mut out = Map::new();
+                out.insert("action".to_string(), Value::from(action));
+                match result {
+                    Ok(data) => {
+                        out.insert("ok".to_string(), Value::Bool(true));
+                        if let Value::Object(fields) = data {
+                            for (key, value) in fields {
+                                out.insert(key, value);
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        out.insert("ok".to_string(), Value::Bool(false));
+                        out.insert("error".to_string(), Value::from(error));
+                    }
+                }
+                let frame = json!({
+                    "type": event_types::DONATEX_QUEUE_RESULT,
+                    "payload": Value::Object(out),
+                });
+                clients.broadcast_text(&frame.to_string());
+            }));
+        }
         event_types::CMD_TEST_SOUNDBOARD => {
             let sound_id = payload
                 .get("soundId")
