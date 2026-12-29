@@ -16,7 +16,7 @@
  */
 
 /*
-  Панель DonationAlerts.
+  Панель Donate (DonationAlerts + DonateX).
 
   Отвечает на вопрос «почему донаты не приходят», поэтому показывает три вещи,
   которых нет в обычных настройках:
@@ -24,9 +24,10 @@
     * состояние подключения и здоровья токена (есть ли он, можно ли обновить,
       до какого срока действителен) — самый частый ответ на этот вопрос;
     * быстрые действия, которые нужны прямо в эфире: переподключить, показать
-      тестовый донат, подтянуть пропущенное, переключить озвучку от сервиса;
-    * живой журнал только этого сервиса (события `terminal_log` с
-      service === "donationalerts").
+      тестовый донат, подтянуть пропущенное, переключить озвучку от сервиса,
+      а также управление очередью DonateX;
+    * общий живой журнал обоих сервисов донатов (события `terminal_log` с
+      service === "donationalerts" или "donatex").
 
   Журнал копится с запуска приложения, даже пока панель закрыта, — открыв её
   после сбоя, видно, что происходило до этого, а не пустой экран.
@@ -38,7 +39,10 @@
 import { el, on } from "./dom.js";
 
 const MAX_LINES = 300;
-const SERVICE = "donationalerts";
+// Журнал общий для обоих сервисов донатов: запись различается по service,
+// а в строке стоит короткая пометка, чья она.
+const SERVICES = new Set(["donationalerts", "donatex"]);
+const SERVICE_LABELS = { donationalerts: "DA", donatex: "DonateX" };
 // Сколько последних донатов показываем. Полная история с фильтрами и пагинацией
 // живёт в панели «История»: здесь нужен быстрый ответ «дошло ли» и повтор алерта.
 const DONATIONS_LIMIT = 10;
@@ -133,11 +137,12 @@ export function initDonationAlertsPanel({ t, ICONS, send, EVENT_TYPES, state, sh
   }
 
   function appendLog(entry) {
-    if (!logBody || !entry || entry.service !== SERVICE) return;
+    if (!logBody || !entry || !SERVICES.has(entry.service)) return;
 
     const line = document.createElement("div");
     line.className = `da-log__line da-log__line--${entry.level || "info"}`;
     line.dataset.level = entry.level || "info";
+    line.dataset.service = entry.service;
 
     const time = document.createElement("span");
     time.className = "da-log__time";
@@ -146,6 +151,10 @@ export function initDonationAlertsPanel({ t, ICONS, send, EVENT_TYPES, state, sh
     const level = document.createElement("span");
     level.className = "da-log__level";
     level.textContent = String(entry.level || "info").toUpperCase();
+
+    const service = document.createElement("span");
+    service.className = "da-log__service";
+    service.textContent = SERVICE_LABELS[entry.service] || entry.service;
 
     const message = document.createElement("span");
     message.className = "da-log__message";
@@ -156,7 +165,7 @@ export function initDonationAlertsPanel({ t, ICONS, send, EVENT_TYPES, state, sh
     const text = document.createElement("span");
     text.className = "da-log__text";
     text.appendChild(message);
-    line.append(time, level, text);
+    line.append(time, level, service, text);
 
     const dataText = serializeData(entry.data);
     if (dataText) {

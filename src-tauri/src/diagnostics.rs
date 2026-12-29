@@ -308,6 +308,7 @@ impl Diagnostics {
                 })
             },
             spawn_task(),
+            Logger::new("donatex", Some(Arc::clone(&log_bus))),
         );
         let obs = {
             let config = Arc::clone(&config);

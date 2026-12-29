@@ -1556,6 +1556,8 @@ html, body { margin: 0; height: 100%; background: var(--md-surface-dim); color: 
 .da-log__line[hidden] { display: none; }
 .da-log__time { color: var(--md-on-surface-variant); flex-shrink: 0; }
 .da-log__level { flex-shrink: 0; font-weight: 700; }
+.da-log__service { flex-shrink: 0; font-weight: 700; color: var(--md-on-surface-variant); }
+.da-log__line[data-service="donatex"] .da-log__service { color: var(--md-tertiary); }
 .da-log__line--success .da-log__level { color: var(--md-primary); }
 .da-log__line--warn .da-log__level { color: var(--md-tertiary); }
 .da-log__line--error .da-log__level { color: var(--md-error); }

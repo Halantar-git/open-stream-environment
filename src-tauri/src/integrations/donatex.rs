@@ -20,6 +20,7 @@ use tokio::sync::oneshot;
 use crate::integrations::twitch_chat_control::{ConnectFn, EmitFn, SpawnFn};
 use crate::protocol::event_types;
 use crate::storage::history::{js_number_or_zero, number_value};
+use crate::storage::logger::Logger;
 
 /// Публичный хаб донатов DonateX.
 pub const HUB_URL: &str = "wss://donatex.gg/api/public-donations-hub";
@@ -385,6 +386,8 @@ pub struct DonatexControl {
     /// Глобальный тумблер «Ответ ИИ в алертах» (`donatex.aiAlert`).
     get_ai_alert: Arc<dyn Fn() -> bool + Send + Sync>,
     spawn: SpawnFn,
+    /// Журнал сервиса: те же записи видит общая панель «Donate».
+    log: Logger,
     stop: Mutex<Option<oneshot::Sender<()>>>,
 }
 
@@ -394,12 +397,14 @@ impl DonatexControl {
         get_token: Arc<dyn Fn() -> String + Send + Sync>,
         get_ai_alert: Arc<dyn Fn() -> bool + Send + Sync>,
         spawn: SpawnFn,
+        log: Logger,
     ) -> Self {
         Self {
             connect,
             get_token,
             get_ai_alert,
             spawn,
+            log,
             stop: Mutex::new(None),
         }
     }
@@ -409,6 +414,7 @@ impl DonatexControl {
     pub fn restart(&self, enabled: bool, emit: EmitFn) {
         self.stop();
         if !enabled {
+            self.log.info("disabled", None);
             emit(connection_status("disabled"));
             return;
         }
@@ -418,6 +424,7 @@ impl DonatexControl {
         let get_token = Arc::clone(&self.get_token);
         let get_ai_alert = Arc::clone(&self.get_ai_alert);
         let emit = Arc::clone(&emit);
+        let log = self.log.clone();
 
         (self.spawn)(Box::pin(async move {
             loop {
@@ -426,12 +433,14 @@ impl DonatexControl {
                 let token = get_token();
                 if token.trim().is_empty() {
                     // Без external token подключаться некуда, повтор не поможет.
+                    log.warn("external token is missing", None);
                     emit(connection_status("not_configured"));
                     return;
                 }
 
                 let url = format!("{HUB_URL}?access_token={}", encode_query(&token));
                 let Ok(mut transport) = connect(url).await else {
+                    log.warn("connection failed", None);
                     emit(connection_status("error"));
                     if sleep_or_stop(&mut stop_rx).await {
                         return;
@@ -443,6 +452,7 @@ impl DonatexControl {
                 let handshake =
                     format!("{{\"protocol\":\"json\",\"version\":1}}{RECORD_SEPARATOR}");
                 if transport.send(handshake).await.is_err() {
+                    log.warn("handshake send failed", None);
                     emit(connection_status("error"));
                     if sleep_or_stop(&mut stop_rx).await {
                         return;
@@ -483,10 +493,15 @@ impl DonatexControl {
                             handshake_done = true;
                             if msg.get("error").is_some() {
                                 // Токен не принят: рукопожатие не состоялось.
+                                log.error(
+                                    "authentication failed",
+                                    Some(&json!({ "error": msg.get("error") })),
+                                );
                                 emit(connection_status("error"));
                                 break 'connection;
                             }
                             connected = true;
+                            log.success("connected", None);
                             emit(connection_status("connected"));
                             continue;
                         }
@@ -510,12 +525,14 @@ impl DonatexControl {
                                 .and_then(|args| args.get(0))
                                 .cloned()
                                 .unwrap_or(Value::Null);
-                            handle_invocation(target, &payload, &emit, get_ai_alert.as_ref()).await;
+                            handle_invocation(target, &payload, &emit, get_ai_alert.as_ref(), &log)
+                                .await;
                         }
                     }
                 }
 
                 if connected {
+                    log.warn("disconnected", None);
                     emit(connection_status("disconnected"));
                 }
                 if sleep_or_stop(&mut stop_rx).await {
@@ -545,6 +562,7 @@ async fn handle_invocation(
     payload: &Value,
     emit: &EmitFn,
     ai_alert: &(dyn Fn() -> bool + Send + Sync),
+    log: &Logger,
 ) {
     // Часть установок DonateX шлёт ответ ИИ отдельными целями.
     if [
@@ -556,6 +574,7 @@ async fn handle_invocation(
     .contains(&target)
     {
         if let Some(ai) = ai_response_from_payload(payload) {
+            log.info("ai response received", None);
             emit(bus_event("donatex_ai_event", ai));
         }
         return;
@@ -564,6 +583,18 @@ async fn handle_invocation(
     if target == "DonationCreated" || target == "DonationRerun" {
         let mut alert = donation_alert_from_payload(payload);
         enrich_music_title(&mut alert).await;
+        log.success(
+            if target == "DonationRerun" {
+                "donation rerun"
+            } else {
+                "donation received"
+            },
+            Some(&json!({
+                "user": alert.get("user").cloned().unwrap_or(Value::Null),
+                "amount": alert.get("amount").cloned().unwrap_or(Value::Null),
+                "currency": alert.get("currency").cloned().unwrap_or(Value::Null),
+            })),
+        );
         emit(bus_event("alert", alert.clone()));
 
         if let Some(ai) = ai_response_from_payload(payload) {
@@ -617,6 +648,7 @@ async fn handle_invocation(
 
     if target == "GoalUpdated" {
         if let Some(update) = goal_update_from_payload(payload) {
+            log.info("goal updated", Some(&update));
             emit(bus_event("goal_external_update", update));
         }
     }
@@ -742,7 +774,13 @@ mod tests {
         });
         let (spawn, cell) = playing_spawn();
         (
-            DonatexControl::new(connect, token("tok"), Arc::new(move || ai_alert), spawn),
+            DonatexControl::new(
+                connect,
+                token("tok"),
+                Arc::new(move || ai_alert),
+                spawn,
+                Logger::new("donatex", None),
+            ),
             cell,
         )
     }
@@ -979,7 +1017,13 @@ mod tests {
         let connect: ConnectFn =
             Arc::new(|_url| Box::pin(async { Err("нельзя".to_string()) }));
         let (spawn, cell) = playing_spawn();
-        let control = DonatexControl::new(connect, token(""), Arc::new(|| true), spawn);
+        let control = DonatexControl::new(
+            connect,
+            token(""),
+            Arc::new(|| true),
+            spawn,
+            Logger::new("donatex", None),
+        );
         let (emit, events) = collector();
 
         control.restart(true, emit);
@@ -994,7 +1038,13 @@ mod tests {
         let connect: ConnectFn =
             Arc::new(|_url| Box::pin(async { Err("нельзя".to_string()) }));
         let (spawn, cell) = playing_spawn();
-        let control = DonatexControl::new(connect, token("tok"), Arc::new(|| true), spawn);
+        let control = DonatexControl::new(
+            connect,
+            token("tok"),
+            Arc::new(|| true),
+            spawn,
+            Logger::new("donatex", None),
+        );
         let (emit, events) = collector();
 
         control.restart(false, emit);

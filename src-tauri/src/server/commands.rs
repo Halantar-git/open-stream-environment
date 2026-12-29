@@ -1223,6 +1223,7 @@ pub fn handle_message(
             };
             let token = diagnostics.donatex_external_token();
             let clients = diagnostics.clients_arc();
+            let log = diagnostics.logger("donatex");
             std::mem::drop(tauri::async_runtime::spawn(async move {
                 let result = match action {
                     "skipCurrent" => {
@@ -1241,10 +1242,12 @@ pub fn handle_message(
                                 out.insert(key, value);
                             }
                         }
+                        log.success("queue action done", Some(&Value::Object(out.clone())));
                     }
                     Err(error) => {
                         out.insert("ok".to_string(), Value::Bool(false));
                         out.insert("error".to_string(), Value::from(error));
+                        log.warn("queue action failed", Some(&Value::Object(out.clone())));
                     }
                 }
                 let frame = json!({
