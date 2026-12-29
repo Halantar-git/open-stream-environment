@@ -53,6 +53,18 @@
       </div>
     </section>
 
+    <section class="grid-section">
+      <h2 class="grid-section__title" data-i18n="remote.slotMachine">Слот-машина</h2>
+      <div class="action-grid action-grid--scenes">
+        <button class="action-btn" type="button" id="remoteSlotSpin" data-i18n="remote.slotSpin">Прокрутить</button>
+      </div>
+    </section>
+
+    <section class="grid-section">
+      <h2 class="grid-section__title" data-i18n="remote.soundboard">Шумотека</h2>
+      <div class="action-grid" id="soundboardGrid"></div>
+    </section>
+
     <section class="grid-section grid-section--wheel">
       <h2 class="grid-section__title" data-i18n="remote.wheel">Колесо Фортуны</h2>
       <div class="action-grid" id="wheelGrid"></div>
@@ -114,6 +126,41 @@
     <section class="grid-section">
       <h2 class="grid-section__title" data-i18n="remote.testAlerts">Тестовые алерты</h2>
       <div class="action-grid" id="alertGrid"></div>
+    </section>
+
+    <section class="grid-section">
+      <h2 class="grid-section__title" data-i18n="remote.poll">Голосование</h2>
+      <div class="remote-settings">
+        <div class="remote-field">
+          <label class="remote-field__label" for="remotePollCommand" data-i18n="poll.command">Команда для голосования</label>
+          <input class="remote-input" id="remotePollCommand" type="text" placeholder="!poll" autocomplete="off" />
+        </div>
+        <div class="action-grid action-grid--inline">
+          <button class="action-btn action-btn--start" type="button" id="remotePollStart" data-i18n="poll.start">Начать голосование</button>
+          <button class="action-btn" type="button" id="remotePollStop" data-i18n="poll.stop">Остановить</button>
+          <button class="action-btn" type="button" id="remotePollReset" data-i18n="poll.reset">Сбросить голоса</button>
+        </div>
+        <div class="remote-field">
+          <span class="remote-field__label" data-i18n="poll.chartType">Тип диаграммы</span>
+          <div class="action-grid">
+            <button class="action-btn" type="button" id="remotePollBars" data-i18n="poll.bars">Столбики</button>
+            <button class="action-btn" type="button" id="remotePollPie" data-i18n="poll.pie">Круг</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="remote-participants">
+        <div class="remote-participants__header">
+          <span class="remote-participants__count" id="remotePollSummary"></span>
+          <button class="remote-participants__clear" type="button" id="remotePollTest" data-i18n="debug.testPoll">Тест голосов</button>
+        </div>
+        <div class="remote-participants__add">
+          <input class="remote-input" id="remotePollOptionName" type="text" data-i18n-placeholder="poll.optionPlaceholder" placeholder="Название пункта" autocomplete="off" />
+          <button class="remote-participants__add-btn" type="button" id="remotePollAddOption" data-i18n="poll.addOption">Добавить</button>
+        </div>
+        <div class="remote-participants__list" id="remotePollOptions"></div>
+        <button class="remote-participants__clear" type="button" id="remotePollClearOptions" data-i18n="poll.clearOptions">Очистить пункты</button>
+      </div>
     </section>
 
     <section class="grid-section">

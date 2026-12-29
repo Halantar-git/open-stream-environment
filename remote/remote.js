@@ -55,6 +55,16 @@
     CMD_ALERT_QUEUE_CLEAR: "cmd_alert_queue_clear",
     CMD_RESET_SESSION_STATS: "cmd_reset_session_stats",
     SESSION_STATS: "session_stats",
+    CMD_TEST_SLOT: "cmd_test_slot",
+    POLL_UPDATE: "poll_update",
+    CMD_START_POLL: "cmd_start_poll",
+    CMD_STOP_POLL: "cmd_stop_poll",
+    CMD_RESET_POLL: "cmd_reset_poll",
+    CMD_SET_POLL_CONFIG: "cmd_set_poll_config",
+    CMD_ADD_POLL_OPTION: "cmd_add_poll_option",
+    CMD_REMOVE_POLL_OPTION: "cmd_remove_poll_option",
+    CMD_CLEAR_POLL_OPTIONS: "cmd_clear_poll_options",
+    CMD_TEST_POLL: "cmd_test_poll",
   };
 
   // Пульт открывают с телефона, то есть из локальной сети: сервер требует код
@@ -105,6 +115,19 @@
   const queueSkipBtn = document.getElementById("queueSkipBtn");
   const queuePauseBtn = document.getElementById("queuePauseBtn");
   const queueClearBtn = document.getElementById("queueClearBtn");
+  const soundboardGrid = document.getElementById("soundboardGrid");
+  const remotePollCommand = document.getElementById("remotePollCommand");
+  const remotePollStart = document.getElementById("remotePollStart");
+  const remotePollStop = document.getElementById("remotePollStop");
+  const remotePollReset = document.getElementById("remotePollReset");
+  const remotePollBars = document.getElementById("remotePollBars");
+  const remotePollPie = document.getElementById("remotePollPie");
+  const remotePollSummary = document.getElementById("remotePollSummary");
+  const remotePollTest = document.getElementById("remotePollTest");
+  const remotePollOptionName = document.getElementById("remotePollOptionName");
+  const remotePollAddOption = document.getElementById("remotePollAddOption");
+  const remotePollOptions = document.getElementById("remotePollOptions");
+  const remotePollClearOptions = document.getElementById("remotePollClearOptions");
 
   let ws = null;
   let reconnectTimer = null;
@@ -122,6 +145,8 @@
   let wheelConfig = { musicVolume: 50, effectsVolume: 90 };
   let wheelSpeedConfig = { speed: 3 };
   let giveaway = { command: "!go", eliminationMode: false, participants: [], count: 0 };
+  let soundboard = { enabled: false, sounds: [] };
+  let poll = { active: false, command: "!poll", chartType: "bars", options: [], votes: {}, total: 0 };
   let alertQueue = null; // последний снимок очереди алертов (см. EVENT_TYPES.ALERT_QUEUE_UPDATE)
   let sessionStats = null; // счёт донатов текущего стрима (см. EVENT_TYPES.SESSION_STATS)
   let currentChannel = "";
@@ -328,9 +353,11 @@
 
   function renderAlerts() {
     alertGrid.innerHTML = "";
-    alertGrid.appendChild(makeButton("Follow", "TEST_ALERT", { kind: "follow" }));
-    alertGrid.appendChild(makeButton("Sub", "TEST_ALERT", { kind: "sub" }));
-    alertGrid.appendChild(makeButton("Donate", "TEST_ALERT", { kind: "donation" }));
+    alertGrid.appendChild(makeButton(t("alert.follow"), "TEST_ALERT", { kind: "follow" }));
+    alertGrid.appendChild(makeButton(t("alert.sub"), "TEST_ALERT", { kind: "sub" }));
+    alertGrid.appendChild(makeButton(t("alert.donation"), "TEST_ALERT", { kind: "donation" }));
+    alertGrid.appendChild(makeButton(t("alert.raid"), "TEST_ALERT", { kind: "raid" }));
+    alertGrid.appendChild(makeButton(t("alert.hypeTrain"), "TEST_ALERT", { kind: "hype_train" }));
 
     // Test chat: sends a raw command (not a REMOTE_ACTION) to emit chat messages.
     const chatBtn = document.createElement("button");
@@ -341,6 +368,140 @@
       sendCommand(EVENT_TYPES.CMD_TEST_CHAT, { count: 6 });
     });
     alertGrid.appendChild(chatBtn);
+  }
+
+  // Звуки шумотеки: список берётся из настроек в снимке состояния.
+  function renderSoundboard() {
+    if (!soundboardGrid) return;
+    soundboardGrid.innerHTML = "";
+    const sounds = Array.isArray(soundboard && soundboard.sounds) ? soundboard.sounds : [];
+    if (!sounds.length) {
+      const empty = document.createElement("div");
+      empty.className = "grid-empty";
+      empty.textContent = t("remote.noSounds");
+      soundboardGrid.appendChild(empty);
+      return;
+    }
+    sounds.forEach((sound) => {
+      const label =
+        sound.title ||
+        sound.rewardTitle ||
+        (sound.audioFile ? String(sound.audioFile).split("/").pop() : "") ||
+        sound.id;
+      soundboardGrid.appendChild(
+        makeButton(label, "SOUNDBOARD_TRIGGER", () => ({
+          soundId: sound.id,
+          user: t("remote.soundboardUser"),
+        }))
+      );
+    });
+  }
+
+  // Голосование: настройки и счётчики те же, что в панели «Голосование».
+  function renderPoll() {
+    if (!remotePollOptions) return;
+    if (remotePollCommand && document.activeElement !== remotePollCommand) {
+      remotePollCommand.value = poll.command || "!poll";
+    }
+    if (remotePollSummary) {
+      const total = Number(poll.total) || 0;
+      remotePollSummary.textContent = `${poll.active ? t("poll.live") : t("poll.waiting")} · ${t("poll.total", { count: total })}`;
+    }
+    if (remotePollStart) remotePollStart.classList.toggle("is-active", !!poll.active);
+    if (remotePollBars) remotePollBars.classList.toggle("is-active", poll.chartType !== "pie");
+    if (remotePollPie) remotePollPie.classList.toggle("is-active", poll.chartType === "pie");
+
+    const options = Array.isArray(poll.options) ? poll.options : [];
+    const votes = poll.votes || {};
+    remotePollOptions.innerHTML = options.length
+      ? options
+          .map((option, index) => {
+            const count = Number(votes[option.id]) || 0;
+            const tally = poll.active || count > 0 ? ` — ${count}` : "";
+            return `<div class="remote-participants__row">
+              <span class="remote-participants__name">${index + 1}. ${escapeHtml(option.label || option.id)}${tally}</span>
+              <button class="remote-participants__remove" type="button" data-remove-id="${escapeHtml(option.id)}" title="${escapeHtml(t("poll.removeOption"))}">✕</button>
+            </div>`;
+          })
+          .join("")
+      : `<div class="remote-participants__empty">${escapeHtml(t("poll.noOptions"))}</div>`;
+  }
+
+  function wirePoll() {
+    const sendPollConfig = (patch) => sendCommand(EVENT_TYPES.CMD_SET_POLL_CONFIG, { config: patch });
+    if (remotePollCommand) {
+      remotePollCommand.addEventListener("change", () => {
+        sendPollConfig({ command: remotePollCommand.value.trim() || "!poll" });
+      });
+    }
+    const start = () => {
+      vibrate();
+      const command = remotePollCommand ? remotePollCommand.value.trim() || "!poll" : "!poll";
+      sendCommand(EVENT_TYPES.CMD_START_POLL, { command });
+    };
+    if (remotePollStart) remotePollStart.addEventListener("click", start);
+    if (remotePollStop) {
+      remotePollStop.addEventListener("click", () => {
+        vibrate();
+        sendCommand(EVENT_TYPES.CMD_STOP_POLL, {});
+      });
+    }
+    if (remotePollReset) {
+      remotePollReset.addEventListener("click", () => {
+        vibrate();
+        sendCommand(EVENT_TYPES.CMD_RESET_POLL, {});
+      });
+    }
+    if (remotePollBars) {
+      remotePollBars.addEventListener("click", () => {
+        vibrate();
+        sendPollConfig({ chartType: "bars" });
+      });
+    }
+    if (remotePollPie) {
+      remotePollPie.addEventListener("click", () => {
+        vibrate();
+        sendPollConfig({ chartType: "pie" });
+      });
+    }
+    if (remotePollTest) {
+      remotePollTest.addEventListener("click", () => {
+        vibrate();
+        sendCommand(EVENT_TYPES.CMD_TEST_POLL, {});
+      });
+    }
+    const addOption = () => {
+      const label = remotePollOptionName ? remotePollOptionName.value.trim() : "";
+      if (!label) {
+        if (remotePollOptionName) remotePollOptionName.focus();
+        return;
+      }
+      vibrate();
+      sendCommand(EVENT_TYPES.CMD_ADD_POLL_OPTION, { label });
+      remotePollOptionName.value = "";
+    };
+    if (remotePollAddOption) remotePollAddOption.addEventListener("click", addOption);
+    if (remotePollOptionName) {
+      remotePollOptionName.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") addOption();
+      });
+    }
+    if (remotePollOptions) {
+      remotePollOptions.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-remove-id]");
+        if (!btn) return;
+        vibrate();
+        sendCommand(EVENT_TYPES.CMD_REMOVE_POLL_OPTION, { id: btn.dataset.removeId });
+      });
+    }
+    if (remotePollClearOptions) {
+      remotePollClearOptions.addEventListener("click", () => {
+        if (confirm(t("poll.clearOptionsConfirm"))) {
+          vibrate();
+          sendCommand(EVENT_TYPES.CMD_CLEAR_POLL_OPTIONS, {});
+        }
+      });
+    }
   }
 
   /*
@@ -778,6 +939,14 @@
           renderWheelSettings();
           renderParticipants();
         }
+        if (p.soundboard) {
+          soundboard = p.soundboard;
+          renderSoundboard();
+        }
+        if (p.poll) {
+          poll = p.poll;
+          renderPoll();
+        }
         break;
       }
       case EVENT_TYPES.THEME_UPDATE: {
@@ -792,6 +961,14 @@
         // Счёт стрима приходит готовым от сервера — пульт его только показывает.
         sessionStats = msg.payload || null;
         renderQueue();
+        break;
+      }
+      case EVENT_TYPES.POLL_UPDATE: {
+        const next = msg.payload && msg.payload.poll;
+        if (next) {
+          poll = next;
+          renderPoll();
+        }
         break;
       }
       case EVENT_TYPES.ALERT_QUEUE_UPDATE: {
@@ -883,6 +1060,8 @@
         renderObsCommands();
         renderCameras();
         renderFilters();
+        renderSoundboard();
+        renderPoll();
         setStatus(isConnected);
         break;
       }
@@ -955,6 +1134,16 @@
     });
   }
 
+  // Слот-машина: тестовая прокрутка в обход порога доната — тот же путь,
+  // что кнопка «Прокрутить» в панели «Отладка».
+  const remoteSlotSpin = document.getElementById("remoteSlotSpin");
+  if (remoteSlotSpin) {
+    remoteSlotSpin.addEventListener("click", () => {
+      vibrate();
+      sendCommand(EVENT_TYPES.CMD_TEST_SLOT, {});
+    });
+  }
+
   // Новостная лента: обычное сообщение встаёт в поток, «срочно» — отдельной
   // приоритетной полосой над лентой.
   const remoteTickerText = document.getElementById("remoteTickerText");
@@ -1018,5 +1207,8 @@
   renderParticipants();
   wireQueue();
   renderQueue();
+  wirePoll();
+  renderPoll();
+  renderSoundboard();
   connect();
 })();
