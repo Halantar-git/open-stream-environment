@@ -178,6 +178,12 @@ body {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* Кнопки ленты стоят сразу под полем ввода: пара пикселей воздуха
+   отделяет их от текста, не разрывая секцию. */
+.remote-ticker-actions {
+  margin-top: 6px;
+}
+
 .remote-theme-group {
   grid-column: 1 / -1;
   margin: 6px 0 2px;
