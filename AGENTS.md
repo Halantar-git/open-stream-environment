@@ -220,3 +220,6 @@ SDK пакетов — отдельный npm-пакет из `sdk/` (`ose-plugi
 - Данные пользователя (`config.json`, `local-db.json`, `local-db.jsonl`,
   `local-db.chat.jsonl`, `window-state.json`, логи, медиа, temp-файлы) не
   коммитятся и исключены из сборки — это проверяют `packaging`-тесты.
+- Проектные skills для Zed лежат в `.agents/skills/` (`ose-release`, `ose-widget`):
+  повторяемый процесс оформляется отдельной skill рядом, а общие правила — в
+  этом файле.
