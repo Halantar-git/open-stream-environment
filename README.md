@@ -126,8 +126,8 @@ That's it. Build-from-source and requirements are in “Install and run”.
 ## Alerts queue
 
 All alerts go through one server-side queue: Twitch events, DonationAlerts and
-Wheel notifications. The queue panel (the “DA” button in the header) shows what
-is on air and what is waiting, lets you pause alerts, skip one, and set rules:
+Wheel notifications. The “Donate” panel in the header shows what is on air and
+what is waiting, lets you pause alerts, skip one, and set rules:
 do not show donations below an amount, merge consecutive donations from the same
 viewer within a window. Donations that arrived while the app was closed can be
 pulled with **“Fetch missed”** (needs DonationAlerts scope `oauth-donation-index`).
@@ -389,7 +389,7 @@ queue.
 
 **If you connected DonationAlerts before:** the “Fetch missed” button needs the
 `oauth-donation-index` scope. Existing tokens do not gain new scopes, so the app
-must be **deleted and created again** in the DA cabinet, then connected once
+must be **deleted and created again** in the DonationAlerts dashboard, then connected once
 more. Everything else (live donations, alerts, goal, TTS) works without it.
 
 **Recreated the app — paste both keys.** A new app has new Client ID and Secret;
@@ -399,7 +399,7 @@ Client Secret field is never pre-filled (it is a secret); an empty field means
 the OS keystore is unavailable, the app tells you which secrets must be entered
 again and the field shows “saved secret cannot be read”.
 
-**Where to look if it does not connect.** The attempt is logged: the “DA” panel
+**Where to look if it does not connect.** The attempt is logged: the “Donate” panel
 shows `donationAlerts: token exchange failed` with what was sent (client_id,
 secret length, redirect_uri) and what the service answered; the same lines are in
 `logs/ose-<date>.log`. The `config loaded` line shows which `config.json` was
@@ -409,11 +409,13 @@ read.
 the overlay: language, voice, volume, rate and a test button, via the Web Speech
 API — works in a browser and in the OBS Browser Source.
 
-**The “DA” panel** in the header opens three panes: DonationAlerts itself, the
-alert queue to its left and “Waiting” further left. It shows connection state,
-token health, quick actions (reconnect, test donation, fetch missed, service TTS
-toggle), the last ten donations with “Repeat alert”, the stream donation counter
-and a live log filtered to DonationAlerts.
+**The “Donate” panel** in the header opens three panes: the donations panel
+(DonationAlerts and DonateX), the alert queue to its left and “Waiting” further
+left. It shows connection state, token health, quick actions (reconnect, test
+donation, fetch missed, service TTS toggle), DonateX queue controls (skip the
+current donation, clear the queue, skip the music track), the last ten donations
+with “Repeat alert”, the stream donation counter and a shared live log for
+DonationAlerts and DonateX tagged by service.
 
 Connection settings (Client ID/Secret, “Connect”) stay on the Settings tab.
 
