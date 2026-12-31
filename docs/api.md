@@ -664,6 +664,7 @@ curl -X POST -H "Content-Type: application/zip" -H "x-ose-install: 1" \
 | `STREAM_INFO_RESULT` | `stream_info_result` | { action: 'load'\|'apply', twitch, youtube } — название/категория/теги/описание эфира; `error: 'disabled'` — сервис выключен и ничего не получал |
 | `STREAM_CATEGORIES_RESULT` | `stream_categories_result` | { service: 'twitch'\|'youtube', query, ok, items: [{ id, name }] } — подсказки категорий |
 | `WLED_RESULT` | `wled_result` | { action: 'test'\|'power', on?, ok, error? } — итог кнопок WLED (вспышка, вкл/выкл) |
+| `WLED_DEVICE` | `wled_device` | { leds: number\|null, matrix: { w, h }\|null } — что устройство сообщило в /json/info |
 | `CHANNEL_EMOTES` | `channel_emotes` | { emotes: [{ name, url }] } — родные смайлы канала; анонимному IRC они не видны |
 | `GUEST_STATUS` | `guest_status` | { slots: [{ slot, name, state, guest? }] } — server -> все локальные окна |
 | `GUEST_INVITE` | `guest_invite` | { slot, token, host, port } — server -> панель после создания приглашения |

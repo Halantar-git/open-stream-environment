@@ -167,6 +167,9 @@ pub struct Diagnostics {
     obs: Arc<ObsClient>,
     /// WLED: вспышки ленты по событиям стрима (см. `integrations::wled`).
     wled: WledHandle,
+    /// Что WLED сообщает о себе в `/json/info`: число светодиодов и размеры
+    /// матрицы. Под `Arc`: заполняется работником из фоновой задачи.
+    wled_device: Arc<Mutex<Value>>,
     /// Очередь алертов: одна на приложение, отдаёт алерты по одному.
     alert_queue: Arc<AlertQueue>,
     /// Целевая сцена, куда вернуться после заставки (пока играет видео).
@@ -350,13 +353,19 @@ impl Diagnostics {
             chrono::Utc::now().timestamp_millis(),
             &initialized,
         )));
+        let wled_device = Arc::new(Mutex::new(wled::empty_device_info()));
         let wled = {
             let runtime = Arc::clone(&runtime);
-            let clients = Arc::clone(&clients);
+            let status_clients = Arc::clone(&clients);
             let status: crate::integrations::wled::StatusFn = Arc::new(move |status: &str| {
-                emit_connection_status(&runtime, &clients, "wled", status);
+                emit_connection_status(&runtime, &status_clients, "wled", status);
             });
-            WledHandle::spawn(spawn_task(), status)
+            let device_state = Arc::clone(&wled_device);
+            let device_clients = Arc::clone(&clients);
+            let device: crate::integrations::wled::DeviceFn = Arc::new(move |info: Value| {
+                store_wled_device(&device_state, &device_clients, info);
+            });
+            WledHandle::spawn(spawn_task(), status, device)
         };
         let wheel = WheelCycle::new(
             Arc::clone(&runtime),
@@ -423,6 +432,7 @@ impl Diagnostics {
             guests: Arc::new(crate::server::guest::GuestHub::new()),
             obs,
             wled,
+            wled_device,
             alert_queue,
             pending_video: Mutex::new(None),
             donatex_music_now: Mutex::new(None),
@@ -1534,12 +1544,16 @@ impl Diagnostics {
     pub fn refresh_wled_status(&self) {
         let config = self.wled_config();
         if !config.enabled {
+            store_wled_device(&self.wled_device, &self.clients, wled::empty_device_info());
             self.report_wled_status("disabled");
             return;
         }
         match wled::base_url(&config.host) {
             Some(base) => self.wled.probe(base),
-            None => self.report_wled_status("not_configured"),
+            None => {
+                store_wled_device(&self.wled_device, &self.clients, wled::empty_device_info());
+                self.report_wled_status("not_configured");
+            }
         }
     }
 
@@ -1566,6 +1580,8 @@ impl Diagnostics {
             color,
             brightness: config.brightness,
             effect: config.effect,
+            speed: config.speed,
+            intensity: config.intensity,
             duration_ms: config.duration_ms,
             reply,
         });
@@ -1600,6 +1616,8 @@ impl Diagnostics {
             color: effect.color,
             brightness: effect.brightness,
             effect: effect.effect,
+            speed: config.speed,
+            intensity: config.intensity,
             duration_ms: effect.duration_ms,
             reply,
         });
@@ -2459,6 +2477,15 @@ impl Diagnostics {
                 "hypeTrain".to_string(),
                 self.hype_train().unwrap_or(Value::Null),
             );
+            // Сведения об устройстве WLED: лента или матрица и её размеры — панель
+            // показывает их в карточке интеграции.
+            map.insert(
+                "wledDevice".to_string(),
+                self.wled_device
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .clone(),
+            );
             // Родные смайлы канала: оверлей открывает их по имени, а в анонимном
             // чате их нет — список приходит только от нас.
             map.insert(
@@ -3197,6 +3224,14 @@ struct BusContext {
     hype_train: Arc<Mutex<Option<Value>>>,
 }
 
+/// Сохранить сведения об устройстве WLED и разослать кадр `wled_device`, чтобы
+/// панель обновила строку «Лента/Матрица» сразу после проверки.
+fn store_wled_device(device: &Arc<Mutex<Value>>, clients: &Arc<ClientRegistry>, info: Value) {
+    *device.lock().unwrap_or_else(|error| error.into_inner()) = info.clone();
+    let frame = json!({ "type": event_types::WLED_DEVICE, "payload": info });
+    clients.broadcast_text(&frame.to_string());
+}
+
 /// Обновить статус службы в рантайме и разослать `connection_status` всем
 /// клиентам — то же, что делал бы `bus_emit` для события шины.
 fn emit_connection_status(
@@ -3234,6 +3269,8 @@ fn flash_wled_for_event(kind: &str, config: &Arc<Mutex<ConfigFile>>, wled: &Wled
         color: wled::color_for_kind(kind),
         brightness: parsed.brightness,
         effect: parsed.effect,
+        speed: parsed.speed,
+        intensity: parsed.intensity,
         duration_ms: parsed.duration_ms,
         reply: None,
     });
@@ -3289,6 +3326,8 @@ fn flash_wled_effect_for_event(
         color: effect.color,
         brightness: effect.brightness,
         effect: effect.effect,
+        speed: parsed.speed,
+        intensity: parsed.intensity,
         duration_ms: effect.duration_ms,
         reply: None,
     });

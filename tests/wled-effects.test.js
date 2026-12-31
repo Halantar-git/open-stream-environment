@@ -26,7 +26,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const { WLED_EFFECTS } = require("../shared/wled-effects");
+const { WLED_EFFECTS, WLED_2D_EFFECTS } = require("../shared/wled-effects");
 
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 
@@ -71,6 +71,12 @@ describe("WLED effects", () => {
         expect(dictionary.settings[key]).toBeTruthy();
       });
       expect(dictionary.help.wled.p5).toBeTruthy();
+      expect(dictionary.help.wled.p6).toBeTruthy();
+      ["wledMatrix", "wledMatrixHint", "wledSpeed", "wledIntensity", "wledDeviceUnknown", "wledDeviceStrip", "wledDeviceMatrix"].forEach(
+        (key) => {
+          expect(dictionary.settings[key]).toBeTruthy();
+        }
+      );
     }
   });
 
@@ -79,6 +85,14 @@ describe("WLED effects", () => {
     expect(CONNECTION_SERVICES).toContain("wled");
     expect(read("control/control.html")).toContain('id="chip-wled"');
     expect(read("control/modules/ws-client.js")).toContain('"wled"');
+  });
+
+  test("2D-эффекты помечены и есть в общем списке", () => {
+    expect(WLED_2D_EFFECTS.length).toBeGreaterThan(20);
+    const ids = new Set(WLED_EFFECTS.map(([id]) => id));
+    WLED_2D_EFFECTS.forEach((id) => expect(ids.has(id)).toBe(true));
+    expect(WLED_2D_EFFECTS).toContain(126);
+    expect(WLED_2D_EFFECTS).not.toContain(0);
   });
 
   test("в отладке есть варианты теста подсветки по событиям", () => {

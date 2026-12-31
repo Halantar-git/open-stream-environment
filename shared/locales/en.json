@@ -486,6 +486,13 @@
     "addWledCommand": "+ Add command",
     "wledCommandEffect": "Custom effect",
     "wledCommandNoEffect": "Add a custom effect first",
+    "wledMatrix": "Matrix (2D)",
+    "wledMatrixHint": "The device is detected automatically from the WLED response: the line above shows a strip or matrix dimensions. 2D effects (marked in the list) use speed and intensity, the flash palette comes from the event color, and the previous strip settings are restored afterwards.",
+    "wledSpeed": "Speed (0–255)",
+    "wledIntensity": "Intensity (0–255)",
+    "wledDeviceUnknown": "Device not checked yet",
+    "wledDeviceStrip": "Strip: {{count}} LEDs",
+    "wledDeviceMatrix": "Matrix: {{w}}×{{h}}",
     "soundboard": "Soundboard",
     "soundboardDesc": "Play sounds and animations for Twitch channel points: reward → audio file + image/GIF.",
     "soundboardVolume": "Volume",
@@ -2219,7 +2226,8 @@
       "p2": "Set the device address (e.g. 192.168.1.50 or wled.local), turn the integration on, and adjust brightness, an effect from the full embedded WLED list (the number in parentheses is the fx value sent to the firmware) and flash duration in milliseconds. The list comes from WLED 16.1: unavailable effects won't run on an older firmware, while a saved number outside the list stays as a separate entry. The Test button in the card and remote sends a white flash and reports the result, while the Debug panel has a white flash and the main event colors — without an alert card or queue.",
       "p3": "Colors: donation — gold, follow — green, sub — purple, gift — pink, bits — orange, raid — cyan, Hype Train — aqua, reward — violet, wheel and giveaway — yellow. A new alert overrides the previous flash and pushes the restore time, while manual on/off from the remote cancels the restore.",
       "p4": "All communication with the strip happens on the app server: the browser and overlay never need the device address, so lighting works even when the overlay is open on another computer.",
-      "p5": "Custom effects are presets of color + brightness + firmware effect + duration that you can test with the ▶ button and bind to a channel points reward. A command matches the reward name case-insensitively: on redemption the strip runs the selected effect instead of the generic reward color. Deleting an effect also removes the commands that referenced it."
+      "p5": "Custom effects are presets of color + brightness + firmware effect + duration that you can test with the ▶ button and bind to a channel points reward. A command matches the reward name case-insensitively: on redemption the strip runs the selected effect instead of the generic reward color. Deleting an effect also removes the commands that referenced it.",
+      "p6": "The matrix is detected automatically from /json/info: the card shows “Strip: N LEDs” or “Matrix: W×H”. In the effect list 2D effects are marked — they are made for a matrix and show Solid on a regular strip. Speed and intensity control the flash animation (the main 2D effect controls), the palette during a flash comes from the event color, and the previous segment settings are restored afterwards."
     },
     "soundboard": {
       "title": "Soundboard",

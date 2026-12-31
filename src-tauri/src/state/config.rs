@@ -2041,6 +2041,8 @@ mod tests {
                 "host": "",
                 "brightness": 80,
                 "effect": 0,
+                "speed": 128,
+                "intensity": 128,
                 "durationMs": 3000,
                 "effects": [],
                 "commands": [],

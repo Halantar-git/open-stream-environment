@@ -239,7 +239,11 @@ const { EVENT_TYPES } = window.SharedEvents;
   const addWledEffectBtn = document.getElementById("addWledEffectBtn");
   const wledCommandsList = document.getElementById("wledCommandsList");
   const addWledCommandBtn = document.getElementById("addWledCommandBtn");
+  const wledDeviceInfo = document.getElementById("wledDeviceInfo");
+  const wledSpeedInput = document.getElementById("wledSpeed");
+  const wledIntensityInput = document.getElementById("wledIntensity");
   const wledEffects = (window.SharedWledEffects && window.SharedWledEffects.WLED_EFFECTS) || [];
+  const wled2dEffects = new Set((window.SharedWledEffects && window.SharedWledEffects.WLED_2D_EFFECTS) || []);
   const obsHostInput = document.getElementById("obsHost");
   const obsPortInput = document.getElementById("obsPort");
   const obsPasswordInput = document.getElementById("obsPassword");
@@ -694,6 +698,13 @@ const { EVENT_TYPES } = window.SharedEvents;
       }
       if (wledEffectInput) renderWledEffectOptions(state.wled.effect ?? 0);
       if (wledDurationInput) wledDurationInput.value = state.wled.durationMs ?? 3000;
+      if (wledSpeedInput) {
+        wledSpeedInput.value = String(Math.max(0, Math.min(255, Math.round(Number(state.wled.speed ?? 128)))));
+      }
+      if (wledIntensityInput) {
+        wledIntensityInput.value = String(Math.max(0, Math.min(255, Math.round(Number(state.wled.intensity ?? 128)))));
+      }
+      renderWledDevice();
       renderWledEffects();
       renderWledCommands();
     }
@@ -1271,12 +1282,28 @@ const { EVENT_TYPES } = window.SharedEvents;
   // Список эффектов WLED ведётся по номерам `fx`: встроенные берутся из
   // shared/wled-effects.js, а сохранённый номер вне списка (другая прошивка,
   // юзермод) показывается отдельной строкой, чтобы не потерять выбор.
+  function wledEffectLabel(id, name) {
+    return wled2dEffects.has(id) ? `${name} (2D · ${id})` : `${name} (${id})`;
+  }
+
+  function renderWledDevice() {
+    if (!wledDeviceInfo) return;
+    const device = state.wledDevice || {};
+    if (device.matrix && device.matrix.w && device.matrix.h) {
+      wledDeviceInfo.textContent = t("settings.wledDeviceMatrix", { w: device.matrix.w, h: device.matrix.h });
+    } else if (device.leds) {
+      wledDeviceInfo.textContent = t("settings.wledDeviceStrip", { count: device.leds });
+    } else {
+      wledDeviceInfo.textContent = t("settings.wledDeviceUnknown");
+    }
+  }
+
   function fillWledEffectSelect(select, current) {
     const effect = Number.isFinite(Number(current)) ? Math.round(Number(current)) : 0;
     wledEffects.forEach(([id, name]) => {
       const option = document.createElement("option");
       option.value = String(id);
-      option.textContent = `${name} (${id})`;
+      option.textContent = wledEffectLabel(id, name);
       select.appendChild(option);
     });
     if (!wledEffects.some(([id]) => id === effect)) {
@@ -1430,7 +1457,7 @@ const { EVENT_TYPES } = window.SharedEvents;
       wledEffects.forEach(([id, name]) => {
         const option = document.createElement("option");
         option.value = String(id);
-        option.textContent = `${name} (${id})`;
+        option.textContent = wledEffectLabel(id, name);
         wledEffectInput.appendChild(option);
       });
     }
@@ -2565,6 +2592,16 @@ const { EVENT_TYPES } = window.SharedEvents;
   }
   if (wledDurationInput) {
     wledDurationInput.addEventListener("change", () => sendWledConfig({ durationMs: Number(wledDurationInput.value) || 3000 }));
+  }
+  if (wledSpeedInput) {
+    wledSpeedInput.addEventListener("change", () =>
+      sendWledConfig({ speed: Math.max(0, Math.min(255, Math.round(Number(wledSpeedInput.value) || 0))) })
+    );
+  }
+  if (wledIntensityInput) {
+    wledIntensityInput.addEventListener("change", () =>
+      sendWledConfig({ intensity: Math.max(0, Math.min(255, Math.round(Number(wledIntensityInput.value) || 0))) })
+    );
   }
   if (wledTestBtn) {
     wledTestBtn.addEventListener("click", () => {
@@ -5095,6 +5132,10 @@ const { EVENT_TYPES } = window.SharedEvents;
         break;
       case EVENT_TYPES.WLED_RESULT:
         showWledResult(msg.payload || {});
+        break;
+      case EVENT_TYPES.WLED_DEVICE:
+        state.wledDevice = msg.payload || state.wledDevice;
+        renderWledDevice();
         break;
       case EVENT_TYPES.STREAM_INFO_RESULT:
         handleStreamInfoResult(msg.payload || {});

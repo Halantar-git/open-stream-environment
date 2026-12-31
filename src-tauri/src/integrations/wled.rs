@@ -39,6 +39,8 @@ use crate::integrations::twitch_chat_control::SpawnFn;
 
 pub const DEFAULT_BRIGHTNESS: f64 = 80.0;
 pub const DEFAULT_EFFECT: f64 = 0.0;
+pub const DEFAULT_SPEED: f64 = 128.0;
+pub const DEFAULT_INTENSITY: f64 = 128.0;
 pub const DEFAULT_DURATION_MS: f64 = 3000.0;
 pub const MIN_DURATION_MS: f64 = 300.0;
 pub const MAX_DURATION_MS: f64 = 30000.0;
@@ -222,6 +224,10 @@ pub struct WledConfig {
     pub brightness: u8,
     /// Номер эффекта WLED; 0 — Solid.
     pub effect: u8,
+    /// Скорость и интенсивность сегмента на время вспышки (0..255): для 2D-
+    /// эффектов матрицы это основные регуляторы; после вспышки возвращаются.
+    pub speed: u8,
+    pub intensity: u8,
     pub duration_ms: u64,
     pub effects: Vec<WledEffect>,
     pub commands: Vec<WledCommand>,
@@ -251,6 +257,9 @@ impl WledConfig {
             brightness: number_in(value.get("brightness"), DEFAULT_BRIGHTNESS, 0.0, 100.0).round()
                 as u8,
             effect: number_in(value.get("effect"), DEFAULT_EFFECT, 0.0, 255.0).round() as u8,
+            speed: number_in(value.get("speed"), DEFAULT_SPEED, 0.0, 255.0).round() as u8,
+            intensity: number_in(value.get("intensity"), DEFAULT_INTENSITY, 0.0, 255.0).round()
+                as u8,
             duration_ms: number_in(
                 value.get("durationMs"),
                 DEFAULT_DURATION_MS,
@@ -269,6 +278,8 @@ impl WledConfig {
             "host": self.host,
             "brightness": self.brightness,
             "effect": self.effect,
+            "speed": self.speed,
+            "intensity": self.intensity,
             "durationMs": self.duration_ms,
             "effects": self.effects.iter().map(WledEffect::to_json).collect::<Vec<_>>(),
             "commands": self.commands.iter().map(WledCommand::to_json).collect::<Vec<_>>(),
@@ -313,7 +324,17 @@ pub fn base_url(host: &str) -> Option<String> {
 }
 
 /// Тело `POST /json/state` для вспышки: один сегмент в цвете события.
-pub fn flash_payload(color: [u8; 3], brightness: u8, effect: u8) -> Value {
+///
+/// `pal: 0` — динамическая палитра «Default», собранная из `col`: без неё
+/// эффекты с палитрой (особенно 2D на матрице) игнорировали бы цвет события.
+/// `sx`/`ix` — скорость и интенсивность на время вспышки.
+pub fn flash_payload(
+    color: [u8; 3],
+    brightness: u8,
+    effect: u8,
+    speed: u8,
+    intensity: u8,
+) -> Value {
     let bri = ((u32::from(brightness.min(100)) * 255 + 50) / 100) as u8;
     json!({
         "on": true,
@@ -322,6 +343,9 @@ pub fn flash_payload(color: [u8; 3], brightness: u8, effect: u8) -> Value {
         "seg": [{
             "col": [[color[0], color[1], color[2]], [color[0], color[1], color[2]], [color[0], color[1], color[2]]],
             "fx": effect,
+            "pal": 0,
+            "sx": speed,
+            "ix": intensity,
         }],
     })
 }
@@ -381,6 +405,41 @@ async fn fetch_state(base: &str) -> Result<Value, String> {
     response.json().await.map_err(|error| error.to_string())
 }
 
+async fn fetch_info(base: &str) -> Result<Value, String> {
+    let response = http_client()
+        .get(format!("{base}/json/info"))
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("status {}", response.status()));
+    }
+    response.json().await.map_err(|error| error.to_string())
+}
+
+/// Что устройство сообщает о себе в `/json/info`: число светодиодов и, если
+/// это матрица, её размеры (`leds.matrix`). Отсутствующие поля — `null`.
+pub fn device_info_from_info(info: &Value) -> Value {
+    let leds = info.pointer("/leds/count").and_then(Value::as_u64);
+    let width = info
+        .pointer("/leds/matrix/w")
+        .and_then(Value::as_u64)
+        .filter(|value| *value > 0);
+    let height = info
+        .pointer("/leds/matrix/h")
+        .and_then(Value::as_u64)
+        .filter(|value| *value > 0);
+    let matrix = match (width, height) {
+        (Some(w), Some(h)) => json!({ "w": w, "h": h }),
+        _ => Value::Null,
+    };
+    json!({ "leds": leds, "matrix": matrix })
+}
+
+pub fn empty_device_info() -> Value {
+    json!({ "leds": null, "matrix": null })
+}
+
 async fn post_state(base: &str, state: &Value) -> Result<(), String> {
     let response = http_client()
         .post(format!("{base}/json/state"))
@@ -406,6 +465,8 @@ pub struct FlashRequest {
     pub color: [u8; 3],
     pub brightness: u8,
     pub effect: u8,
+    pub speed: u8,
+    pub intensity: u8,
     pub duration_ms: u64,
     pub reply: Option<oneshot::Sender<Result<(), String>>>,
 }
@@ -413,6 +474,10 @@ pub struct FlashRequest {
 /// Куда сообщать состояние ленты: `connecting` перед проверкой, `connected`
 /// после удачного запроса и `error` — после неудачного.
 pub type StatusFn = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Куда сообщать сведения об устройстве из `/json/info`: число светодиодов и
+/// размеры матрицы (или пустые поля, если устройство не опрошено).
+pub type DeviceFn = Arc<dyn Fn(Value) + Send + Sync>;
 
 /// Задача работнику: вспышка, ручное вкл/выкл или проверка связи.
 enum WledTask {
@@ -434,7 +499,7 @@ pub struct WledHandle {
 }
 
 impl WledHandle {
-    pub fn spawn(spawn: SpawnFn, status: StatusFn) -> Self {
+    pub fn spawn(spawn: SpawnFn, status: StatusFn, device: DeviceFn) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<WledTask>();
         (spawn)(Box::pin(async move {
             let mut baseline: Option<(String, Value)> = None;
@@ -474,8 +539,13 @@ impl WledHandle {
                             }
                             WledTask::Probe { base } => {
                                 status("connecting");
-                                let result = fetch_state(&base).await;
-                                status(if result.is_ok() { "connected" } else { "error" });
+                                match fetch_info(&base).await {
+                                    Ok(info) => {
+                                        device(device_info_from_info(&info));
+                                        status("connected");
+                                    }
+                                    Err(_) => status("error"),
+                                }
                             }
                         }
                     }
@@ -543,7 +613,13 @@ async fn apply_flash(
         *baseline = Some((request.base.clone(), state));
     }
 
-    let payload = flash_payload(request.color, request.brightness, request.effect);
+    let payload = flash_payload(
+        request.color,
+        request.brightness,
+        request.effect,
+        request.speed,
+        request.intensity,
+    );
     if let Err(error) = post_state(&request.base, &payload).await {
         // Неудачная вспышка не должна закреплять базовое состояние: иначе
         // следующая попытка считала бы базой чужой цвет.
@@ -566,12 +642,16 @@ mod tests {
             "host": " 192.168.1.50 ",
             "brightness": 250,
             "effect": -5,
+            "speed": 300,
+            "intensity": -5,
             "durationMs": 10,
         }));
         assert!(config.enabled);
         assert_eq!(config.host, "192.168.1.50");
         assert_eq!(config.brightness, 100);
         assert_eq!(config.effect, 0);
+        assert_eq!(config.speed, 255);
+        assert_eq!(config.intensity, 0);
         assert_eq!(config.duration_ms, MIN_DURATION_MS as u64);
     }
 
@@ -591,11 +671,30 @@ mod tests {
 
     #[test]
     fn a_flash_payload_uses_the_event_color() {
-        let payload = flash_payload([255, 193, 7], 80, 3);
+        let payload = flash_payload([255, 193, 7], 80, 3, 190, 64);
         assert_eq!(payload["on"], json!(true));
         assert_eq!(payload["bri"], json!(204));
         assert_eq!(payload["seg"][0]["fx"], json!(3));
         assert_eq!(payload["seg"][0]["col"][0], json!([255, 193, 7]));
+        // Палитра из цветов события и скорость/интенсивность сегмента.
+        assert_eq!(payload["seg"][0]["pal"], json!(0));
+        assert_eq!(payload["seg"][0]["sx"], json!(190));
+        assert_eq!(payload["seg"][0]["ix"], json!(64));
+    }
+
+    #[test]
+    fn device_info_reads_leds_and_matrix_from_info() {
+        let strip = device_info_from_info(&json!({ "leds": { "count": 60 } }));
+        assert_eq!(strip["leds"], json!(60));
+        assert_eq!(strip["matrix"], Value::Null);
+
+        let matrix = device_info_from_info(&json!({
+            "leds": { "count": 256, "matrix": { "w": 16, "h": 16 } }
+        }));
+        assert_eq!(matrix["leds"], json!(256));
+        assert_eq!(matrix["matrix"], json!({ "w": 16, "h": 16 }));
+
+        assert_eq!(device_info_from_info(&json!({})), empty_device_info());
     }
 
     #[test]

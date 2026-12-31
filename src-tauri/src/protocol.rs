@@ -104,6 +104,7 @@ event_types! {
     STREAM_INFO_RESULT => "stream_info_result",
     STREAM_CATEGORIES_RESULT => "stream_categories_result",
     WLED_RESULT => "wled_result",
+    WLED_DEVICE => "wled_device",
     CHANNEL_EMOTES => "channel_emotes",
     GUEST_STATUS => "guest_status",
     GUEST_INVITE => "guest_invite",
