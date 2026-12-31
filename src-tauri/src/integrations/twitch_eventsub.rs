@@ -375,6 +375,26 @@ pub fn notification_events(config: &Value, payload: &Value) -> Vec<Value> {
                 }
             }
 
+            let wled = crate::integrations::wled::WledConfig::from_json(
+                config.get("wled").unwrap_or(&Value::Null),
+            );
+            if let Some(command) = crate::integrations::wled::match_command(
+                &wled.commands,
+                reward_id.as_str().unwrap_or(""),
+                &title,
+            ) {
+                if !command.effect_id.is_empty() {
+                    events.push(bus_event(
+                        "wled_effect_request",
+                        json!({
+                            "effectId": command.effect_id.clone(),
+                            "rewardTitle": title.clone(),
+                            "user": user,
+                        }),
+                    ));
+                }
+            }
+
             let obs = config.get("obs");
             let angles = obs
                 .and_then(|obs| obs.get("cameraAngles"))
@@ -886,6 +906,36 @@ mod tests {
         assert_eq!(events[1]["payload"]["user"], json!("Вася"));
         // Видео звука оверлей берёт из `videoFile` — его нельзя терять по пути.
         assert_eq!(events[1]["payload"]["videoFile"], json!("a.webm"));
+    }
+
+    #[test]
+    fn a_wled_command_reward_requests_its_custom_effect() {
+        let config = json!({
+            "wled": {
+                "effects": [
+                    { "id": "fx1", "name": "Победа", "color": "#ffd700", "brightness": 90, "effect": 12, "durationMs": 5000 },
+                ],
+                "commands": [
+                    { "id": "c1", "rewardTitle": "Подсветить", "rewardId": "", "effectId": "fx1" },
+                ],
+            },
+        });
+        let events = notification_events(
+            &config,
+            &json!({
+                "subscription": { "type": "channel.channel_points_custom_reward_redemption.add" },
+                "event": {
+                    "user_name": "Вася",
+                    "reward": { "id": "rw", "title": "подсветить" },
+                },
+            }),
+        );
+        let request = events
+            .iter()
+            .find(|event| event["type"] == json!("wled_effect_request"))
+            .expect("запрос эффекта WLED");
+        assert_eq!(request["payload"]["effectId"], json!("fx1"));
+        assert_eq!(request["payload"]["rewardTitle"], json!("подсветить"));
     }
 
     #[test]

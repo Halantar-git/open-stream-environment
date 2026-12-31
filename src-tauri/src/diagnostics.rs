@@ -1483,9 +1483,19 @@ impl Diagnostics {
     /// Проверочная вспышка белым: панель, «Отладка» и пульт ждут ответ
     /// кадром `wled_result`.
     pub fn test_wled_and_report(&self) {
+        self.test_wled_effect_and_report("");
+    }
+
+    /// Проверочная вспышка: `effect_id` — свой эффект из настроек, пустой id —
+    /// белым цветом с общими яркостью, эффектом и длительностью.
+    pub fn test_wled_effect_and_report(&self, effect_id: &str) {
         let (tx, rx) = oneshot::channel();
-        self.wled_flash([255, 255, 255], Some(tx));
-        self.report_wled("test", json!({}), rx);
+        if effect_id.is_empty() {
+            self.wled_flash([255, 255, 255], Some(tx));
+        } else {
+            self.wled_effect_flash(effect_id, Some(tx));
+        }
+        self.report_wled("test", json!({ "effectId": effect_id }), rx);
     }
 
     /// Включить или выключить ленту с итогом в `wled_result`.
@@ -1521,6 +1531,40 @@ impl Diagnostics {
             brightness: config.brightness,
             effect: config.effect,
             duration_ms: config.duration_ms,
+            reply,
+        });
+    }
+
+    fn wled_effect_flash(
+        &self,
+        effect_id: &str,
+        reply: Option<oneshot::Sender<Result<(), String>>>,
+    ) {
+        let config = self.wled_config();
+        if !config.enabled {
+            if let Some(reply) = reply {
+                let _ = reply.send(Err("disabled".to_string()));
+            }
+            return;
+        }
+        let Some(base) = wled::base_url(&config.host) else {
+            if let Some(reply) = reply {
+                let _ = reply.send(Err("no host".to_string()));
+            }
+            return;
+        };
+        let Some(effect) = wled::find_effect(&config.effects, effect_id) else {
+            if let Some(reply) = reply {
+                let _ = reply.send(Err("unknown effect".to_string()));
+            }
+            return;
+        };
+        self.wled.flash(FlashRequest {
+            base,
+            color: effect.color,
+            brightness: effect.brightness,
+            effect: effect.effect,
+            duration_ms: effect.duration_ms,
             reply,
         });
     }
@@ -3116,9 +3160,8 @@ struct BusContext {
     hype_train: Arc<Mutex<Option<Value>>>,
 }
 
-/// Вспышка WLED по событию шины: настройки читаются из общего конфига, а
-/// вспышку выполняет работник (`WledHandle`). Выключенная интеграция и пустой
-/// адрес — молча ничего.
+/// Вспышка WLED по виду события: цвет из таблицы, остальное — из настроек.
+/// Выключенная интеграция и пустой адрес — молча ничего.
 fn flash_wled_for_event(kind: &str, config: &Arc<Mutex<ConfigFile>>, wled: &WledHandle) {
     let parsed = {
         let config = config.lock().unwrap_or_else(|error| error.into_inner());
@@ -3136,6 +3179,61 @@ fn flash_wled_for_event(kind: &str, config: &Arc<Mutex<ConfigFile>>, wled: &Wled
         brightness: parsed.brightness,
         effect: parsed.effect,
         duration_ms: parsed.duration_ms,
+        reply: None,
+    });
+}
+
+/// Вспышка на алерт шины. Если награда заведена командой WLED, общий цвет
+/// награды не шлём: свой эффект придёт следующим событием, и лишняя вспышка
+/// перед ним была бы миганием.
+fn flash_wled_for_alert(alert: &Value, config: &Arc<Mutex<ConfigFile>>, wled: &WledHandle) {
+    let Some(kind) = alert.get("kind").and_then(Value::as_str) else {
+        return;
+    };
+    if kind == "reward" {
+        let title = alert
+            .get("rewardTitle")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let has_command = {
+            let config = config.lock().unwrap_or_else(|error| error.into_inner());
+            let parsed = WledConfig::from_json(config.get("wled").unwrap_or(&Value::Null));
+            parsed.enabled
+                && crate::integrations::wled::match_command(&parsed.commands, "", title).is_some()
+        };
+        if has_command {
+            return;
+        }
+    }
+    flash_wled_for_event(kind, config, wled);
+}
+
+/// Свой эффект по команде за баллы канала: цвет, яркость, эффект и длительность
+/// берутся из сохранённой записи `wled.effects`.
+fn flash_wled_effect_for_event(
+    effect_id: &str,
+    config: &Arc<Mutex<ConfigFile>>,
+    wled: &WledHandle,
+) {
+    let parsed = {
+        let config = config.lock().unwrap_or_else(|error| error.into_inner());
+        WledConfig::from_json(config.get("wled").unwrap_or(&Value::Null))
+    };
+    if !parsed.enabled {
+        return;
+    }
+    let Some(base) = wled::base_url(&parsed.host) else {
+        return;
+    };
+    let Some(effect) = wled::find_effect(&parsed.effects, effect_id) else {
+        return;
+    };
+    wled.flash(FlashRequest {
+        base,
+        color: effect.color,
+        brightness: effect.brightness,
+        effect: effect.effect,
+        duration_ms: effect.duration_ms,
         reply: None,
     });
 }
@@ -3161,9 +3259,7 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
         "alert" => {
             publish_alert_static(&payload, config, queue, clients);
             apply_alert_side_effects(&payload, config, runtime, database, clients, rates);
-            if let Some(kind) = payload.get("kind").and_then(Value::as_str) {
-                flash_wled_for_event(kind, config, wled);
-            }
+            flash_wled_for_alert(&payload, config, wled);
             // Донат и фолловер — повод поблагодарить в чате, если владелец
             // написал текст в настройках бота.
             match payload.get("kind").and_then(Value::as_str) {
@@ -3204,6 +3300,13 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
             broadcast_clients(clients, event_types::STAT_UPDATE, stats);
         }
         "soundboard_play" => broadcast_clients(clients, event_types::SOUNDBOARD_PLAY, payload),
+        "wled_effect_request" => {
+            let effect_id = payload
+                .get("effectId")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            flash_wled_effect_for_event(effect_id, config, wled);
+        }
         "camera_angle_request" => {
             // Награда/событие просит ракурс — OBS переключит источники и
             // сообщит обратно `camera_angle_changed`.

@@ -1790,6 +1790,40 @@ html, body { margin: 0; height: 100%; background: var(--md-surface-dim); color: 
   font-size: 11px;
 }
 
+.wled-effect-item {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) 44px 64px minmax(140px, 1.2fr) 84px auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.wled-command-item {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.2fr) minmax(150px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.wled-effect-item input,
+.wled-effect-item select,
+.wled-command-item input,
+.wled-command-item select {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--shape-sm);
+  background: var(--md-surface-container-low);
+  color: var(--md-on-surface);
+  font: inherit;
+  font-size: 12px;
+}
+
+.wled-effect-item input[type="color"] {
+  height: 34px;
+  padding: 2px;
+  cursor: pointer;
+}
+
 .soundboard-item {
   display: grid;
   grid-template-columns: minmax(120px, 0.8fr) minmax(150px, 1fr) minmax(150px, 1fr) minmax(150px, 1fr) auto auto;

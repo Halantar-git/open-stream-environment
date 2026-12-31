@@ -1273,7 +1273,13 @@ pub fn handle_message(
                 .unwrap_or_default();
             diagnostics.trigger_soundboard(&sound_id, "Тест");
         }
-        event_types::CMD_TEST_WLED => diagnostics.test_wled_and_report(),
+        event_types::CMD_TEST_WLED => {
+            let effect_id = payload
+                .get("effectId")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            diagnostics.test_wled_effect_and_report(effect_id);
+        }
         event_types::CMD_WLED_POWER => {
             let on = js_truthy(payload.get("on"));
             diagnostics.wled_power_and_report(on);

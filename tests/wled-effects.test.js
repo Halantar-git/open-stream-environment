@@ -57,4 +57,20 @@ describe("WLED effects", () => {
       expect(dictionary.settings.wledEffectCustom).toContain("{{id}}");
     }
   });
+
+  test("свои эффекты и команды за баллы видны в панели и словарях", () => {
+    const html = read("control/control.html");
+    const js = read("control/control.js");
+    expect(html).toContain('id="wledEffectsList"');
+    expect(html).toContain('id="wledCommandsList"');
+    expect(js).toContain("renderWledEffects");
+    expect(js).toContain("renderWledCommands");
+    for (const file of ["shared/locales/ru.json", "shared/locales/en.json"]) {
+      const dictionary = JSON.parse(read(file));
+      ["wledEffects", "wledCommands", "wledCommandNoEffect", "wledErrorEffect"].forEach((key) => {
+        expect(dictionary.settings[key]).toBeTruthy();
+      });
+      expect(dictionary.help.wled.p5).toBeTruthy();
+    }
+  });
 });

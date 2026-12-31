@@ -546,31 +546,31 @@ pub fn set_soundboard_config(config: &mut ConfigFile, patch: &Value) -> Value {
     put_section(config, "soundboard", soundboard)
 }
 
-/// WLED: адрес, яркость, эффект и длительность вспышки. Патч доливается в секцию,
-/// а границы и умолчания берутся из `WledConfig` — те же, что при чтении, поэтому
-/// панель и работник вспышек не разойдутся.
+/// WLED: адрес, яркость, эффект, длительность, свои эффекты и команды за баллы
+/// канала. Патч доливается в секцию, а границы и умолчания берутся из
+/// `WledConfig` — те же, что при чтении, поэтому панель и работник вспышек не
+/// разойдутся.
 pub fn set_wled_config(config: &mut ConfigFile, patch: &Value) -> Value {
     let mut merged = section(config, "wled");
     if let Some(patch) = patch.as_object() {
-        for key in ["enabled", "host", "brightness", "effect", "durationMs"] {
+        for key in [
+            "enabled",
+            "host",
+            "brightness",
+            "effect",
+            "durationMs",
+            "effects",
+            "commands",
+        ] {
             if let Some(value) = patch.get(key) {
                 merged.insert(key.to_string(), value.clone());
             }
         }
     }
     let parsed = crate::integrations::wled::WledConfig::from_json(&Value::Object(merged));
-    let mut wled = Map::new();
-    wled.insert("enabled".to_string(), Value::Bool(parsed.enabled));
-    wled.insert("host".to_string(), Value::from(parsed.host));
-    wled.insert(
-        "brightness".to_string(),
-        number_value(f64::from(parsed.brightness)),
-    );
-    wled.insert("effect".to_string(), number_value(f64::from(parsed.effect)));
-    wled.insert(
-        "durationMs".to_string(),
-        number_value(parsed.duration_ms as f64),
-    );
+    let Value::Object(wled) = parsed.to_json() else {
+        return Value::Null;
+    };
     put_section(config, "wled", wled)
 }
 
@@ -1277,16 +1277,7 @@ pub fn normalize_config(config: &mut ConfigFile) {
     let wled = crate::integrations::wled::WledConfig::from_json(
         config.get("wled").unwrap_or(&Value::Null),
     );
-    config.set(
-        "wled",
-        json!({
-            "enabled": wled.enabled,
-            "host": wled.host,
-            "brightness": wled.brightness,
-            "effect": wled.effect,
-            "durationMs": wled.duration_ms,
-        }),
-    );
+    config.set("wled", wled.to_json());
 
     // Stream Deck.
     let sd = object_or_empty(config.get("streamdeck"));
@@ -2004,6 +1995,39 @@ mod tests {
     }
 
     #[test]
+    fn wled_custom_effects_and_commands_are_saved() {
+        let fixture = Fixture::new("wled-effects");
+        let mut config = fixture.config();
+
+        let wled = set_wled_config(
+            &mut config,
+            &json!({
+                "effects": [{
+                    "id": "fx1",
+                    "name": " Победа ",
+                    "color": "#FFD700",
+                    "brightness": 90,
+                    "effect": 12,
+                    "durationMs": 5000,
+                }],
+                "commands": [{
+                    "id": "c1",
+                    "rewardTitle": " Подсветить ",
+                    "rewardId": "",
+                    "effectId": "fx1",
+                }],
+            }),
+        );
+
+        assert_eq!(wled["effects"][0]["id"], json!("fx1"));
+        assert_eq!(wled["effects"][0]["name"], json!("Победа"));
+        assert_eq!(wled["effects"][0]["color"], json!("#ffd700"));
+        assert_eq!(wled["effects"][0]["brightness"], json!(90));
+        assert_eq!(wled["commands"][0]["rewardTitle"], json!("Подсветить"));
+        assert_eq!(wled["commands"][0]["effectId"], json!("fx1"));
+    }
+
+    #[test]
     fn normalization_fills_wled_defaults() {
         let fixture = Fixture::new("wled-normalize");
         let mut config = fixture.config();
@@ -2018,6 +2042,8 @@ mod tests {
                 "brightness": 80,
                 "effect": 0,
                 "durationMs": 3000,
+                "effects": [],
+                "commands": [],
             }))
         );
     }

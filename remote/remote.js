@@ -1096,7 +1096,7 @@
               : t("remote.wledTestDone");
           showToast(done, false);
         } else {
-          const key = r.error === "disabled" ? "settings.wledErrorDisabled" : r.error === "no host" ? "settings.wledErrorHost" : null;
+          const key = r.error === "disabled" ? "settings.wledErrorDisabled" : r.error === "no host" ? "settings.wledErrorHost" : r.error === "unknown effect" ? "settings.wledErrorEffect" : null;
           const friendly = key ? t(key) : String(r.error || "");
           showToast(t("settings.wledFailed", { error: friendly }), true);
         }

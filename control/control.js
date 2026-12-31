@@ -235,6 +235,10 @@ const { EVENT_TYPES } = window.SharedEvents;
   const wledDurationInput = document.getElementById("wledDuration");
   const wledTestBtn = document.getElementById("wledTestBtn");
   const wledStatusEl = document.getElementById("wledStatus");
+  const wledEffectsList = document.getElementById("wledEffectsList");
+  const addWledEffectBtn = document.getElementById("addWledEffectBtn");
+  const wledCommandsList = document.getElementById("wledCommandsList");
+  const addWledCommandBtn = document.getElementById("addWledCommandBtn");
   const wledEffects = (window.SharedWledEffects && window.SharedWledEffects.WLED_EFFECTS) || [];
   const obsHostInput = document.getElementById("obsHost");
   const obsPortInput = document.getElementById("obsPort");
@@ -690,6 +694,8 @@ const { EVENT_TYPES } = window.SharedEvents;
       }
       if (wledEffectInput) renderWledEffectOptions(state.wled.effect ?? 0);
       if (wledDurationInput) wledDurationInput.value = state.wled.durationMs ?? 3000;
+      renderWledEffects();
+      renderWledCommands();
     }
     if (state.donationMedia) {
       setSwitchState(donationMediaEnabledSwitch, !!state.donationMedia.enabled);
@@ -1265,6 +1271,158 @@ const { EVENT_TYPES } = window.SharedEvents;
   // Список эффектов WLED ведётся по номерам `fx`: встроенные берутся из
   // shared/wled-effects.js, а сохранённый номер вне списка (другая прошивка,
   // юзермод) показывается отдельной строкой, чтобы не потерять выбор.
+  function fillWledEffectSelect(select, current) {
+    const effect = Number.isFinite(Number(current)) ? Math.round(Number(current)) : 0;
+    wledEffects.forEach(([id, name]) => {
+      const option = document.createElement("option");
+      option.value = String(id);
+      option.textContent = `${name} (${id})`;
+      select.appendChild(option);
+    });
+    if (!wledEffects.some(([id]) => id === effect)) {
+      const option = document.createElement("option");
+      option.value = String(effect);
+      option.textContent = t("settings.wledEffectCustom", { id: effect });
+      select.appendChild(option);
+    }
+    select.value = String(effect);
+  }
+
+  function updateWledEffect(id, patch) {
+    const effects = (state.wled.effects || []).map((effect) => (effect.id === id ? { ...effect, ...patch } : effect));
+    sendWledConfig({ effects });
+  }
+
+  function renderWledEffectItem(effect) {
+    const row = document.createElement("div");
+    row.className = "wled-effect-item";
+
+    const name = document.createElement("input");
+    name.type = "text";
+    name.placeholder = t("settings.wledEffectName");
+    name.value = effect.name || "";
+    name.addEventListener("change", () => updateWledEffect(effect.id, { name: name.value.trim() }));
+
+    const color = document.createElement("input");
+    color.type = "color";
+    color.title = t("settings.wledEffectColor");
+    color.value = /^#[0-9a-f]{6}$/i.test(effect.color || "") ? effect.color : "#ffffff";
+    color.addEventListener("change", () => updateWledEffect(effect.id, { color: color.value }));
+
+    const brightness = document.createElement("input");
+    brightness.type = "number";
+    brightness.min = "0";
+    brightness.max = "100";
+    brightness.step = "1";
+    brightness.title = t("settings.wledEffectBrightness");
+    brightness.value = String(Math.max(0, Math.min(100, Math.round(Number(effect.brightness ?? 80)))));
+    brightness.addEventListener("change", () =>
+      updateWledEffect(effect.id, { brightness: Math.max(0, Math.min(100, Math.round(Number(brightness.value) || 0))) })
+    );
+
+    const fx = document.createElement("select");
+    fx.title = t("settings.wledEffect");
+    fillWledEffectSelect(fx, effect.effect ?? 0);
+    fx.addEventListener("change", () => updateWledEffect(effect.id, { effect: Number(fx.value) || 0 }));
+
+    const duration = document.createElement("input");
+    duration.type = "number";
+    duration.min = "300";
+    duration.max = "30000";
+    duration.step = "100";
+    duration.title = t("settings.wledEffectDuration");
+    duration.value = String(Math.max(300, Math.min(30000, Math.round(Number(effect.durationMs ?? 3000)))));
+    duration.addEventListener("change", () =>
+      updateWledEffect(effect.id, {
+        durationMs: Math.max(300, Math.min(30000, Math.round(Number(duration.value) || 3000))),
+      })
+    );
+
+    const test = document.createElement("button");
+    test.className = "md-button md-button--tonal";
+    test.textContent = "▶";
+    test.title = t("settings.test");
+    test.addEventListener("click", () => send(EVENT_TYPES.CMD_TEST_WLED, { effectId: effect.id }));
+
+    const remove = document.createElement("button");
+    remove.className = "md-button md-button--text";
+    remove.textContent = "✕";
+    remove.title = t("common.remove");
+    remove.addEventListener("click", () => {
+      const effects = (state.wled.effects || []).filter((item) => item.id !== effect.id);
+      const commands = (state.wled.commands || []).filter((command) => command.effectId !== effect.id);
+      sendWledConfig({ effects, commands });
+    });
+
+    row.append(name, color, brightness, fx, duration, test, remove);
+    return row;
+  }
+
+  function renderWledEffects() {
+    if (!wledEffectsList) return;
+    wledEffectsList.innerHTML = "";
+    (state.wled.effects || []).forEach((effect) => wledEffectsList.appendChild(renderWledEffectItem(effect)));
+  }
+
+  function updateWledCommand(id, patch) {
+    const commands = (state.wled.commands || []).map((command) =>
+      command.id === id ? { ...command, ...patch } : command
+    );
+    sendWledConfig({ commands });
+  }
+
+  function renderWledCommandItem(command) {
+    const row = document.createElement("div");
+    row.className = "wled-command-item";
+
+    const reward = document.createElement("input");
+    reward.type = "text";
+    reward.placeholder = t("settings.soundReward");
+    reward.value = command.rewardTitle || "";
+    reward.addEventListener("change", () => updateWledCommand(command.id, { rewardTitle: reward.value.trim() }));
+
+    const fx = document.createElement("select");
+    fx.title = t("settings.wledCommandEffect");
+    const effects = state.wled.effects || [];
+    effects.forEach((effect) => {
+      const option = document.createElement("option");
+      option.value = effect.id;
+      option.textContent = effect.name || t("settings.wledUnnamedEffect");
+      fx.appendChild(option);
+    });
+    if (command.effectId && !effects.some((effect) => effect.id === command.effectId)) {
+      const option = document.createElement("option");
+      option.value = command.effectId;
+      option.textContent = t("settings.wledEffectMissing");
+      fx.appendChild(option);
+    }
+    fx.value = command.effectId || (effects[0] && effects[0].id) || "";
+    fx.addEventListener("change", () => updateWledCommand(command.id, { effectId: fx.value }));
+
+    const remove = document.createElement("button");
+    remove.className = "md-button md-button--text";
+    remove.textContent = "✕";
+    remove.title = t("common.remove");
+    remove.addEventListener("click", () => {
+      const commands = (state.wled.commands || []).filter((item) => item.id !== command.id);
+      sendWledConfig({ commands });
+    });
+
+    row.append(reward, fx, remove);
+    return row;
+  }
+
+  function renderWledCommands() {
+    if (!wledCommandsList) return;
+    wledCommandsList.innerHTML = "";
+    (state.wled.commands || []).forEach((command) => wledCommandsList.appendChild(renderWledCommandItem(command)));
+    if (addWledCommandBtn) {
+      const hasEffects = (state.wled.effects || []).length > 0;
+      addWledCommandBtn.disabled = !hasEffects;
+      addWledCommandBtn.title = hasEffects ? "" : t("settings.wledCommandNoEffect");
+    }
+  }
+
   function renderWledEffectOptions(current) {
     if (!wledEffectInput) return;
     const effect = Number.isFinite(Number(current)) ? Math.round(Number(current)) : 0;
@@ -2326,7 +2484,14 @@ const { EVENT_TYPES } = window.SharedEvents;
         ? t(result.on ? "settings.wledPowerOnDone" : "settings.wledPowerOffDone")
         : t("settings.wledTestDone");
     } else {
-      const errorKey = result.error === "disabled" ? "settings.wledErrorDisabled" : result.error === "no host" ? "settings.wledErrorHost" : null;
+      const errorKey =
+        result.error === "disabled"
+          ? "settings.wledErrorDisabled"
+          : result.error === "no host"
+            ? "settings.wledErrorHost"
+            : result.error === "unknown effect"
+              ? "settings.wledErrorEffect"
+              : null;
       const friendly = errorKey ? t(errorKey) : String(result.error || "");
       text = t("settings.wledFailed", { error: friendly });
     }
@@ -2356,6 +2521,38 @@ const { EVENT_TYPES } = window.SharedEvents;
   wireSwitch(soundboardEnabledSwitch, (on) => sendSoundboardConfig({ enabled: on }));
 
   wireSwitch(wledEnabledSwitch, (on) => sendWledConfig({ enabled: on }));
+  if (addWledEffectBtn) {
+    addWledEffectBtn.addEventListener("click", () => {
+      const effects = [
+        ...(state.wled.effects || []),
+        {
+          id: "wled_fx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          name: "",
+          color: "#ffffff",
+          brightness: state.wled.brightness ?? 80,
+          effect: state.wled.effect ?? 0,
+          durationMs: state.wled.durationMs ?? 3000,
+        },
+      ];
+      sendWledConfig({ effects });
+    });
+  }
+  if (addWledCommandBtn) {
+    addWledCommandBtn.addEventListener("click", () => {
+      const effects = state.wled.effects || [];
+      if (!effects.length) return;
+      const commands = [
+        ...(state.wled.commands || []),
+        {
+          id: "wled_cmd_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          rewardTitle: "",
+          rewardId: "",
+          effectId: effects[0].id,
+        },
+      ];
+      sendWledConfig({ commands });
+    });
+  }
   if (wledHostInput) wledHostInput.addEventListener("change", () => sendWledConfig({ host: wledHostInput.value.trim() }));
   if (wledBrightness) {
     wledBrightness.addEventListener("input", (e) => {

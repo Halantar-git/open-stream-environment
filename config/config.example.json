@@ -67,7 +67,9 @@
     "host": "",
     "brightness": 80,
     "effect": 0,
-    "durationMs": 3000
+    "durationMs": 3000,
+    "effects": [],
+    "commands": []
   },
   "donationMedia": {
     "enabled": true,

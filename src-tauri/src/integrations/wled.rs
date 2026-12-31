@@ -42,6 +42,176 @@ pub const DEFAULT_EFFECT: f64 = 0.0;
 pub const DEFAULT_DURATION_MS: f64 = 3000.0;
 pub const MIN_DURATION_MS: f64 = 300.0;
 pub const MAX_DURATION_MS: f64 = 30000.0;
+pub const MAX_EFFECTS: usize = 30;
+pub const MAX_COMMANDS: usize = 50;
+pub const DEFAULT_COLOR: [u8; 3] = [255, 255, 255];
+
+fn text_field(value: &Value, key: &str) -> String {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string()
+}
+
+fn number_in(value: Option<&Value>, default: f64, min: f64, max: f64) -> f64 {
+    value
+        .and_then(Value::as_f64)
+        .filter(|value| value.is_finite())
+        .unwrap_or(default)
+        .clamp(min, max)
+}
+
+/// Свой эффект WLED: цвет, яркость, эффект прошивки и длительность вспышки.
+/// Его запускают кнопка-сцена в настройках и команды за баллы канала.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WledEffect {
+    pub id: String,
+    pub name: String,
+    pub color: [u8; 3],
+    pub brightness: u8,
+    pub effect: u8,
+    pub duration_ms: u64,
+}
+
+impl WledEffect {
+    pub fn from_json(value: &Value) -> Self {
+        Self {
+            id: text_field(value, "id"),
+            name: text_field(value, "name").chars().take(80).collect(),
+            color: value
+                .get("color")
+                .and_then(Value::as_str)
+                .and_then(color_from_hex)
+                .unwrap_or(DEFAULT_COLOR),
+            brightness: number_in(value.get("brightness"), DEFAULT_BRIGHTNESS, 0.0, 100.0).round()
+                as u8,
+            effect: number_in(value.get("effect"), DEFAULT_EFFECT, 0.0, 255.0).round() as u8,
+            duration_ms: number_in(
+                value.get("durationMs"),
+                DEFAULT_DURATION_MS,
+                MIN_DURATION_MS,
+                MAX_DURATION_MS,
+            )
+            .round() as u64,
+        }
+    }
+
+    pub fn to_json(&self) -> Value {
+        json!({
+            "id": self.id,
+            "name": self.name,
+            "color": color_to_hex(self.color),
+            "brightness": self.brightness,
+            "effect": self.effect,
+            "durationMs": self.duration_ms,
+        })
+    }
+}
+
+/// Команда за баллы канала: награда Twitch → свой эффект.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WledCommand {
+    pub id: String,
+    pub reward_title: String,
+    pub reward_id: String,
+    pub effect_id: String,
+}
+
+impl WledCommand {
+    pub fn from_json(value: &Value) -> Self {
+        Self {
+            id: text_field(value, "id"),
+            reward_title: text_field(value, "rewardTitle").chars().take(120).collect(),
+            reward_id: text_field(value, "rewardId"),
+            effect_id: text_field(value, "effectId"),
+        }
+    }
+
+    pub fn to_json(&self) -> Value {
+        json!({
+            "id": self.id,
+            "rewardTitle": self.reward_title,
+            "rewardId": self.reward_id,
+            "effectId": self.effect_id,
+        })
+    }
+}
+
+/// Разобрать цвет из `#rrggbb`, `rrggbb` или `#rgb`. Неверная строка — `None`.
+pub fn color_from_hex(text: &str) -> Option<[u8; 3]> {
+    let hex = text.trim().trim_start_matches('#');
+    let expanded = if hex.len() == 3 {
+        hex.chars().flat_map(|c| [c, c]).collect::<String>()
+    } else {
+        hex.to_string()
+    };
+    if expanded.len() != 6 || !expanded.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let channel = |range: std::ops::Range<usize>| u8::from_str_radix(&expanded[range], 16).ok();
+    Some([channel(0..2)?, channel(2..4)?, channel(4..6)?])
+}
+
+pub fn color_to_hex(color: [u8; 3]) -> String {
+    format!("#{:02x}{:02x}{:02x}", color[0], color[1], color[2])
+}
+
+fn effects_from_json(value: Option<&Value>) -> Vec<WledEffect> {
+    value
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .take(MAX_EFFECTS)
+                .filter(|item| item.is_object())
+                .map(WledEffect::from_json)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn commands_from_json(value: Option<&Value>) -> Vec<WledCommand> {
+    value
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .take(MAX_COMMANDS)
+                .filter(|item| item.is_object())
+                .map(WledCommand::from_json)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Найти свой эффект по id (пустой id не совпадает ни с чем).
+pub fn find_effect<'a>(effects: &'a [WledEffect], id: &str) -> Option<&'a WledEffect> {
+    let id = id.trim();
+    if id.is_empty() {
+        return None;
+    }
+    effects.iter().find(|effect| effect.id == id)
+}
+
+/// Найти команду по награде: id точнее названия, название сверяется без учёта
+/// регистра и краевых пробелов — как у шумотеки.
+pub fn match_command<'a>(
+    commands: &'a [WledCommand],
+    reward_id: &str,
+    reward_title: &str,
+) -> Option<&'a WledCommand> {
+    let reward_id = reward_id.trim();
+    let reward_title = reward_title.trim().to_lowercase();
+    commands.iter().find(|command| {
+        let id_matches = !command.reward_id.is_empty() && command.reward_id == reward_id;
+        let title_matches = !command.reward_title.is_empty()
+            && !reward_title.is_empty()
+            && command.reward_title.to_lowercase() == reward_title;
+        id_matches || title_matches
+    })
+}
 
 /// Настройки интеграции из `config.wled`.
 #[derive(Clone, Debug, PartialEq)]
@@ -53,14 +223,8 @@ pub struct WledConfig {
     /// Номер эффекта WLED; 0 — Solid.
     pub effect: u8,
     pub duration_ms: u64,
-}
-
-fn number_in(value: Option<&Value>, default: f64, min: f64, max: f64) -> f64 {
-    value
-        .and_then(Value::as_f64)
-        .filter(|value| value.is_finite())
-        .unwrap_or(default)
-        .clamp(min, max)
+    pub effects: Vec<WledEffect>,
+    pub commands: Vec<WledCommand>,
 }
 
 impl WledConfig {
@@ -71,6 +235,13 @@ impl WledConfig {
             .unwrap_or("")
             .trim()
             .to_string();
+        let mut effects = effects_from_json(value.get("effects"));
+        // Пустой id ломает связь с командой: даём устойчивое имя по порядку.
+        for (index, effect) in effects.iter_mut().enumerate() {
+            if effect.id.is_empty() {
+                effect.id = format!("wled_fx_{}", index + 1);
+            }
+        }
         Self {
             enabled: value
                 .get("enabled")
@@ -87,7 +258,21 @@ impl WledConfig {
                 MAX_DURATION_MS,
             )
             .round() as u64,
+            effects,
+            commands: commands_from_json(value.get("commands")),
         }
+    }
+
+    pub fn to_json(&self) -> Value {
+        json!({
+            "enabled": self.enabled,
+            "host": self.host,
+            "brightness": self.brightness,
+            "effect": self.effect,
+            "durationMs": self.duration_ms,
+            "effects": self.effects.iter().map(WledEffect::to_json).collect::<Vec<_>>(),
+            "commands": self.commands.iter().map(WledCommand::to_json).collect::<Vec<_>>(),
+        })
     }
 }
 
@@ -225,8 +410,8 @@ pub struct FlashRequest {
     pub reply: Option<oneshot::Sender<Result<(), String>>>,
 }
 
-/// Команда работнику: вспышка или ручное вкл/выкл ленты.
-enum WledCommand {
+/// Задача работнику: вспышка или ручное вкл/выкл ленты.
+enum WledTask {
     Flash(FlashRequest),
     Power {
         base: String,
@@ -238,12 +423,12 @@ enum WledCommand {
 /// Работник вспышек: одна очередь на все события.
 #[derive(Clone)]
 pub struct WledHandle {
-    tx: mpsc::UnboundedSender<WledCommand>,
+    tx: mpsc::UnboundedSender<WledTask>,
 }
 
 impl WledHandle {
     pub fn spawn(spawn: SpawnFn) -> Self {
-        let (tx, mut rx) = mpsc::unbounded_channel::<WledCommand>();
+        let (tx, mut rx) = mpsc::unbounded_channel::<WledTask>();
         (spawn)(Box::pin(async move {
             let mut baseline: Option<(String, Value)> = None;
             let mut restore_at: Option<tokio::time::Instant> = None;
@@ -255,7 +440,7 @@ impl WledHandle {
                     command = rx.recv() => {
                         let Some(command) = command else { break; };
                         match command {
-                            WledCommand::Flash(request) => {
+                            WledTask::Flash(request) => {
                                 let result = apply_flash(&request, &mut baseline).await;
                                 let ok = result.is_ok();
                                 if let Some(reply) = request.reply {
@@ -268,7 +453,7 @@ impl WledHandle {
                                     );
                                 }
                             }
-                            WledCommand::Power { base, on, reply } => {
+                            WledTask::Power { base, on, reply } => {
                                 // Ручное вкл/выкл отменяет возврат после вспышки:
                                 // человек только что сказал, что хочет видеть на
                                 // ленте, и старый baseline спорил бы с ним.
@@ -293,7 +478,7 @@ impl WledHandle {
     }
 
     pub fn flash(&self, request: FlashRequest) {
-        let _ = self.tx.send(WledCommand::Flash(request));
+        let _ = self.tx.send(WledTask::Flash(request));
     }
 
     pub fn power(
@@ -302,7 +487,7 @@ impl WledHandle {
         on: bool,
         reply: Option<oneshot::Sender<Result<(), String>>>,
     ) {
-        let _ = self.tx.send(WledCommand::Power { base, on, reply });
+        let _ = self.tx.send(WledTask::Power { base, on, reply });
     }
 }
 
@@ -416,6 +601,44 @@ mod tests {
         assert!(restore.get("lor").is_none());
         assert_eq!(restore["seg"][0]["fx"], json!(2));
         assert!(restore["seg"][0].get("start").is_none());
+    }
+
+    #[test]
+    fn colors_are_parsed_and_serialized_as_hex() {
+        assert_eq!(color_from_hex("#ffd700"), Some([255, 215, 0]));
+        assert_eq!(color_from_hex("0F8"), Some([0, 255, 136]));
+        assert_eq!(color_from_hex("not-a-color"), None);
+        assert_eq!(color_to_hex([255, 215, 0]), "#ffd700");
+    }
+
+    #[test]
+    fn custom_effects_and_commands_are_parsed_with_clamps() {
+        let config = WledConfig::from_json(&json!({
+            "effects": [
+                { "id": "", "name": "  Победа  ", "color": "#ff0000", "brightness": 500, "effect": -1, "durationMs": 1 },
+                { "id": "fx2", "color": "not-a-color", "brightness": 50, "effect": 12, "durationMs": 5000 },
+            ],
+            "commands": [
+                { "id": "c1", "rewardTitle": "  Подсветить  ", "rewardId": "r1", "effectId": "wled_fx_1" },
+            ],
+        }));
+        assert_eq!(config.effects.len(), 2);
+        assert_eq!(config.effects[0].id, "wled_fx_1");
+        assert_eq!(config.effects[0].name, "Победа");
+        assert_eq!(config.effects[0].color, [255, 0, 0]);
+        assert_eq!(config.effects[0].brightness, 100);
+        assert_eq!(config.effects[0].effect, 0);
+        assert_eq!(config.effects[0].duration_ms, 300);
+        assert_eq!(config.effects[1].color, DEFAULT_COLOR);
+        assert_eq!(config.commands[0].reward_title, "Подсветить");
+        assert_eq!(config.commands[0].effect_id, "wled_fx_1");
+
+        let effect = find_effect(&config.effects, "wled_fx_1").expect("эффект");
+        assert_eq!(effect.name, "Победа");
+        assert!(find_effect(&config.effects, "").is_none());
+        assert!(match_command(&config.commands, "", "  подсветить ").is_some());
+        assert!(match_command(&config.commands, "r1", "").is_some());
+        assert!(match_command(&config.commands, "", "другая").is_none());
     }
 
     #[test]
