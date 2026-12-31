@@ -1292,7 +1292,8 @@ pub fn handle_message(
         }
         event_types::CMD_WLED_POWER => {
             let on = js_truthy(payload.get("on"));
-            diagnostics.wled_power_and_report(on);
+            let target = payload.get("target").and_then(Value::as_str).unwrap_or("");
+            diagnostics.wled_power_and_report(on, target);
         }
         event_types::CMD_SET_DONATION_MEDIA_CONFIG => {
             {

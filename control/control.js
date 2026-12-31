@@ -236,6 +236,10 @@ const { EVENT_TYPES } = window.SharedEvents;
   const wledMatrixEffectInput = document.getElementById("wledMatrixEffect");
   const wledDurationInput = document.getElementById("wledDuration");
   const wledTestBtn = document.getElementById("wledTestBtn");
+  const wledStripOnBtn = document.getElementById("wledStripOnBtn");
+  const wledStripOffBtn = document.getElementById("wledStripOffBtn");
+  const wledMatrixOnBtn = document.getElementById("wledMatrixOnBtn");
+  const wledMatrixOffBtn = document.getElementById("wledMatrixOffBtn");
   const wledStatusEl = document.getElementById("wledStatus");
   const wledEffectsList = document.getElementById("wledEffectsList");
   const addWledEffectBtn = document.getElementById("addWledEffectBtn");
@@ -2529,18 +2533,32 @@ const { EVENT_TYPES } = window.SharedEvents;
     const power = result.action === "power";
     let text;
     if (result.ok) {
-      text = power
-        ? t(result.on ? "settings.wledPowerOnDone" : "settings.wledPowerOffDone")
-        : t("settings.wledTestDone");
+      if (power) {
+        const targetKey =
+          result.target === "strip"
+            ? "settings.wledTargetStrip"
+            : result.target === "matrix"
+              ? "settings.wledTargetMatrix"
+              : "settings.wledTargetAll";
+        text = t(result.on ? "settings.wledPowerOnDone" : "settings.wledPowerOffDone", {
+          target: t(targetKey),
+        });
+      } else {
+        text = t("settings.wledTestDone");
+      }
     } else {
       const errorKey =
         result.error === "disabled"
           ? "settings.wledErrorDisabled"
           : result.error === "no host"
             ? "settings.wledErrorHost"
-            : result.error === "unknown effect"
-              ? "settings.wledErrorEffect"
-              : null;
+            : result.error === "no strip"
+              ? "settings.wledErrorStrip"
+              : result.error === "no matrix"
+                ? "settings.wledErrorMatrix"
+                : result.error === "unknown effect"
+                  ? "settings.wledErrorEffect"
+                  : null;
       const friendly = errorKey ? t(errorKey) : String(result.error || "");
       text = t("settings.wledFailed", { error: friendly });
     }
@@ -2643,6 +2661,17 @@ const { EVENT_TYPES } = window.SharedEvents;
       send(EVENT_TYPES.CMD_TEST_WLED, {});
     });
   }
+  [
+    [wledStripOnBtn, true, "strip"],
+    [wledStripOffBtn, false, "strip"],
+    [wledMatrixOnBtn, true, "matrix"],
+    [wledMatrixOffBtn, false, "matrix"],
+  ].forEach(([btn, on, target]) => {
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      send(EVENT_TYPES.CMD_WLED_POWER, { on, target });
+    });
+  });
 
   if (donationMediaVolume) {
     donationMediaVolume.addEventListener("input", (e) => {

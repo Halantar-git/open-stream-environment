@@ -1096,7 +1096,18 @@
               : t("remote.wledTestDone");
           showToast(done, false);
         } else {
-          const key = r.error === "disabled" ? "settings.wledErrorDisabled" : r.error === "no host" ? "settings.wledErrorHost" : r.error === "unknown effect" ? "settings.wledErrorEffect" : null;
+          const key =
+            r.error === "disabled"
+              ? "settings.wledErrorDisabled"
+              : r.error === "no host"
+                ? "settings.wledErrorHost"
+                : r.error === "no strip"
+                  ? "settings.wledErrorStrip"
+                  : r.error === "no matrix"
+                    ? "settings.wledErrorMatrix"
+                    : r.error === "unknown effect"
+                      ? "settings.wledErrorEffect"
+                      : null;
           const friendly = key ? t(key) : String(r.error || "");
           showToast(t("settings.wledFailed", { error: friendly }), true);
         }
@@ -1132,7 +1143,10 @@
   document.querySelectorAll("[data-action]").forEach((btn) => {
     btn.addEventListener("click", () => {
       vibrate();
-      send(btn.dataset.action, {});
+      const payload = {};
+      if (btn.dataset.target) payload.target = btn.dataset.target;
+      if (btn.dataset.on !== undefined) payload.on = btn.dataset.on === "1";
+      send(btn.dataset.action, payload);
     });
   });
 

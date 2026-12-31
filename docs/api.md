@@ -786,7 +786,7 @@ curl -X POST -H "Content-Type: application/zip" -H "x-ose-install: 1" \
 | `CMD_SET_STREAMDECK_CONFIG` | `cmd_set_streamdeck_config` |  |
 | `CMD_SET_WLED_CONFIG` | `cmd_set_wled_config` | { config: { enabled?, host?, brightness?, effect?, durationMs? } } |
 | `CMD_TEST_WLED` | `cmd_test_wled` | {} — проверочная вспышка белым цветом |
-| `CMD_WLED_POWER` | `cmd_wled_power` | { on } — вкл/выкл ленту |
+| `CMD_WLED_POWER` | `cmd_wled_power` | { on, target? } — вкл/выкл ленту, матрицу или обе |
 | `CMD_GUEST_INVITE` | `cmd_guest_invite` | { slot, name? } |
 | `CMD_GUEST_ACCEPT` | `cmd_guest_accept` | { slot } |
 | `CMD_GUEST_DECLINE` | `cmd_guest_decline` | { slot } |

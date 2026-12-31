@@ -1536,11 +1536,13 @@ impl Diagnostics {
         self.report_wled("test", json!({ "kind": kind }), rx);
     }
 
-    /// Включить или выключить ленту с итогом в `wled_result`.
-    pub fn wled_power_and_report(&self, on: bool) {
+    /// Включить или выключить ленту или матрицу с итогом в `wled_result`.
+    /// `target`: `strip`, `matrix` или пусто/`all` — оба устройства.
+    pub fn wled_power_and_report(&self, on: bool, target: &str) {
         let (tx, rx) = oneshot::channel();
-        self.wled_power(on, Some(tx));
-        self.report_wled("power", json!({ "on": on }), rx);
+        let target = normalize_wled_target(target);
+        self.wled_power(on, target, Some(tx));
+        self.report_wled("power", json!({ "on": on, "target": target }), rx);
     }
 
     /// Настройки ленты WLED: границы и умолчания — в `WledConfig`.
@@ -1755,7 +1757,12 @@ impl Diagnostics {
         }));
     }
 
-    fn wled_power(&self, on: bool, reply: Option<oneshot::Sender<Result<(), String>>>) {
+    fn wled_power(
+        &self,
+        on: bool,
+        target: &'static str,
+        reply: Option<oneshot::Sender<Result<(), String>>>,
+    ) {
         let config = self.wled_config();
         if !config.enabled {
             if let Some(reply) = reply {
@@ -1763,10 +1770,23 @@ impl Diagnostics {
             }
             return;
         }
-        let targets = config.targets();
+        let targets: Vec<_> = config
+            .targets()
+            .into_iter()
+            .filter(|device| match target {
+                "strip" => !device.matrix,
+                "matrix" => device.matrix,
+                _ => true,
+            })
+            .collect();
         if targets.is_empty() {
             if let Some(reply) = reply {
-                let _ = reply.send(Err("no host".to_string()));
+                let _ = reply.send(Err(match target {
+                    "strip" => "no strip",
+                    "matrix" => "no matrix",
+                    _ => "no host",
+                }
+                .to_string()));
             }
             return;
         }
@@ -3396,6 +3416,15 @@ struct WledStatuses {
 struct WledBases {
     strip: Option<String>,
     matrix: Option<String>,
+}
+
+/// Куда относится ручное вкл/выкл: лента, матрица или оба устройства.
+fn normalize_wled_target(target: &str) -> &'static str {
+    match target.trim().to_ascii_lowercase().as_str() {
+        "strip" => "strip",
+        "matrix" => "matrix",
+        _ => "all",
+    }
 }
 
 fn combined_wled_status(statuses: &WledStatuses) -> &'static str {
