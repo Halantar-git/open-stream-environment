@@ -32,6 +32,7 @@
 //! интеграцию выключают, меняют адрес или приложение закрывается.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -1167,6 +1168,9 @@ enum WledTask {
 pub struct WledHandle {
     tx: mpsc::UnboundedSender<WledTask>,
     baselines: BaselineMap,
+    /// Устройство временно отдано пользователю (открыт родной веб-интерфейс
+    /// WLED): OSE возвращает ему покой и не трогает до снятия паузы.
+    paused: Arc<AtomicBool>,
 }
 
 impl WledHandle {
@@ -1174,6 +1178,8 @@ impl WledHandle {
         let (tx, mut rx) = mpsc::unbounded_channel::<WledTask>();
         let baselines: BaselineMap = Arc::new(std::sync::Mutex::new(HashMap::new()));
         let worker_baselines = Arc::clone(&baselines);
+        let paused = Arc::new(AtomicBool::new(false));
+        let worker_paused = Arc::clone(&paused);
         (spawn)(Box::pin(async move {
             let mut devices: HashMap<String, DeviceState> = HashMap::new();
 
@@ -1192,6 +1198,23 @@ impl WledHandle {
                             }
                             break;
                         };
+                        // На паузе устройство принадлежит пользователю (открыт его
+                        // родной интерфейс WLED): обычные задачи игнорируются, кроме
+                        // возврата состояния.
+                        if worker_paused.load(Ordering::SeqCst)
+                            && !matches!(&command, WledTask::Release { .. })
+                        {
+                            match command {
+                                WledTask::Flash(FlashRequest { reply, .. })
+                                | WledTask::Power { reply, .. } => {
+                                    if let Some(reply) = reply {
+                                        let _ = reply.send(Err("paused".to_string()));
+                                    }
+                                }
+                                _ => {}
+                            }
+                            continue;
+                        }
                         match command {
                             WledTask::Flash(request) => {
                                 let base = request.base.clone();
@@ -1418,7 +1441,20 @@ impl WledHandle {
                 }
             }
         }));
-        Self { tx, baselines }
+        Self {
+            tx,
+            baselines,
+            paused,
+        }
+    }
+
+    /// Поставить устройство на паузу или вернуть под управление OSE.
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::SeqCst);
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
     }
 
     pub fn flash(&self, request: FlashRequest) {

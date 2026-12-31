@@ -210,6 +210,7 @@
     CMD_SET_WLED_CONFIG: "cmd_set_wled_config", // { config: { enabled?, host?, brightness?, effect?, durationMs? } }
     CMD_TEST_WLED: "cmd_test_wled", // {} — проверочная вспышка белым цветом
     CMD_WLED_POWER: "cmd_wled_power", // { on, target? } — вкл/выкл ленту, матрицу или обе
+    CMD_SET_WLED_PAUSED: "cmd_set_wled_paused", // { target, paused } — пауза управления WLED на время веб-интерфейса
     // Гостевые камеры: приглашения, подтверждение и сигналинг.
     CMD_GUEST_INVITE: "cmd_guest_invite", // { slot, name? }
     CMD_GUEST_ACCEPT: "cmd_guest_accept", // { slot }

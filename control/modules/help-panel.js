@@ -289,6 +289,7 @@ const SECTIONS = [
       { type: "p", key: "help.wled.p7" },
       { type: "p", key: "help.wled.p8" },
       { type: "p", key: "help.wled.p9" },
+      { type: "p", key: "help.wled.p10" },
     ],
   },
   {

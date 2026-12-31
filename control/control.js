@@ -241,6 +241,13 @@ const { EVENT_TYPES } = window.SharedEvents;
   const wledGoalHostInput = document.getElementById("wledGoalHost");
   const wledGoalColorInput = document.getElementById("wledGoalColor");
   const wledGoalDeviceInfo = document.getElementById("wledGoalDeviceInfo");
+  const wledWebDeviceSelect = document.getElementById("wledWebDevice");
+  const wledWebOpenBtn = document.getElementById("wledWebOpenBtn");
+  const wledWebCloseBtn = document.getElementById("wledWebCloseBtn");
+  const wledWebResumeBtn = document.getElementById("wledWebResumeBtn");
+  const wledWebFrameWrap = document.getElementById("wledWebFrameWrap");
+  const wledWebFrame = document.getElementById("wledWebFrame");
+  let wledWebPausedTarget = "";
   const wledDurationInput = document.getElementById("wledDuration");
   const wledTestBtn = document.getElementById("wledTestBtn");
   const wledStripOnBtn = document.getElementById("wledStripOnBtn");
@@ -741,6 +748,10 @@ const { EVENT_TYPES } = window.SharedEvents;
       if (wledGoalColorInput) {
         const goalColor = String(state.wled.goalColor || "");
         wledGoalColorInput.value = /^#[0-9a-f]{6}$/i.test(goalColor) ? goalColor : "#ffc107";
+      }
+      const pausedRoles = state.wledPaused || {};
+      if (wledWebResumeBtn) {
+        wledWebResumeBtn.hidden = !(pausedRoles.strip || pausedRoles.matrix || pausedRoles.goal);
       }
       renderWledDevice();
       renderWledEffects();
@@ -2590,7 +2601,9 @@ const { EVENT_TYPES } = window.SharedEvents;
                 ? "settings.wledErrorMatrix"
                 : result.error === "unknown effect"
                   ? "settings.wledErrorEffect"
-                  : null;
+                  : result.error === "paused"
+                    ? "settings.wledErrorPaused"
+                    : null;
       const friendly = errorKey ? t(errorKey) : String(result.error || "");
       text = t("settings.wledFailed", { error: friendly });
     }
@@ -2699,6 +2712,54 @@ const { EVENT_TYPES } = window.SharedEvents;
     wledGoalColorInput.addEventListener("change", () =>
       sendWledConfig({ goalColor: wledGoalColorInput.value })
     );
+  }
+
+  function wledDeviceWebUrl(host) {
+    const trimmed = String(host || "").trim().replace(/\/+$/, "");
+    if (!trimmed || /\s/.test(trimmed)) return "";
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  }
+
+  function closeWledWebFrame() {
+    if (wledWebFrame) wledWebFrame.src = "about:blank";
+    if (wledWebFrameWrap) wledWebFrameWrap.hidden = true;
+    if (wledWebDeviceSelect) wledWebDeviceSelect.disabled = false;
+  }
+
+  if (wledWebOpenBtn) {
+    wledWebOpenBtn.addEventListener("click", () => {
+      const target = wledWebDeviceSelect ? wledWebDeviceSelect.value : "strip";
+      const wled = state.wled || {};
+      const host = target === "matrix" ? wled.matrixHost : target === "goal" ? wled.goalHost : wled.host;
+      const url = wledDeviceWebUrl(host);
+      if (!url) {
+        showToast(t("settings.wledWebNoHost"), "", "wled");
+        return;
+      }
+      send(EVENT_TYPES.CMD_SET_WLED_PAUSED, { target, paused: true });
+      wledWebPausedTarget = target;
+      if (wledWebFrame) wledWebFrame.src = url;
+      if (wledWebFrameWrap) wledWebFrameWrap.hidden = false;
+      if (wledWebDeviceSelect) wledWebDeviceSelect.disabled = true;
+    });
+  }
+  if (wledWebCloseBtn) {
+    wledWebCloseBtn.addEventListener("click", () => {
+      const target = wledWebPausedTarget || (wledWebDeviceSelect ? wledWebDeviceSelect.value : "strip");
+      send(EVENT_TYPES.CMD_SET_WLED_PAUSED, { target, paused: false });
+      wledWebPausedTarget = "";
+      closeWledWebFrame();
+    });
+  }
+  if (wledWebResumeBtn) {
+    wledWebResumeBtn.addEventListener("click", () => {
+      const paused = state.wledPaused || {};
+      ["strip", "matrix", "goal"].forEach((target) => {
+        if (paused[target]) send(EVENT_TYPES.CMD_SET_WLED_PAUSED, { target, paused: false });
+      });
+      wledWebPausedTarget = "";
+      closeWledWebFrame();
+    });
   }
   if (wledDurationInput) {
     wledDurationInput.addEventListener("change", () => sendWledConfig({ durationMs: Number(wledDurationInput.value) || 3000 }));

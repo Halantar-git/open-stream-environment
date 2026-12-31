@@ -1672,6 +1672,58 @@ impl Diagnostics {
         sync_wled_goal_progress(&self.config, &self.wled_goal);
     }
 
+    /// Отдать устройство пользователю на время работы с родным веб-интерфейсом
+    /// WLED или забрать обратно. На паузе OSE возвращает устройству исходное
+    /// состояние и больше его не трогает.
+    pub fn set_wled_paused(&self, target: &str, paused: bool) {
+        let roles: Vec<WledRole> = match normalize_wled_target(target) {
+            "strip" => vec![WledRole::Strip],
+            "matrix" => vec![WledRole::Matrix],
+            "goal" => vec![WledRole::Goal],
+            _ => vec![WledRole::Strip, WledRole::Matrix, WledRole::Goal],
+        };
+        for role in roles {
+            let handle = match role {
+                WledRole::Strip => &self.wled,
+                WledRole::Matrix => &self.wled_matrix,
+                WledRole::Goal => &self.wled_goal,
+            };
+            if paused {
+                handle.set_paused(true);
+                handle.release(None);
+            } else {
+                handle.set_paused(false);
+                self.resume_wled_role(role);
+            }
+        }
+    }
+
+    /// Забрать устройство обратно после паузы: проверка заново запоминает
+    /// текущее состояние WLED (возможно, изменённое в его интерфейсе) как
+    /// исходное и возвращает рабочий покой OSE.
+    fn resume_wled_role(&self, role: WledRole) {
+        let config = self.wled_config();
+        match role {
+            WledRole::Strip => {
+                if let Some(base) = wled::base_url(&config.host) {
+                    self.wled.probe(base);
+                }
+            }
+            WledRole::Matrix => {
+                if let Some(base) = wled::base_url(&config.matrix_host) {
+                    self.wled_matrix.probe(base);
+                    self.sync_wled_matrix_idle(&config);
+                }
+            }
+            WledRole::Goal => {
+                if let Some(base) = wled::base_url(&config.goal_host) {
+                    self.wled_goal.probe(base);
+                    self.sync_wled_goal();
+                }
+            }
+        }
+    }
+
     /// Освободить устройство, если его адрес сменился или пропал: работник
     /// вернёт исходное состояние старому адресу.
     fn sync_wled_bases(&self, strip: Option<String>, matrix: Option<String>, goal: Option<String>) {
@@ -2728,6 +2780,16 @@ impl Diagnostics {
                     .unwrap_or_else(|error| error.into_inner())
                     .clone(),
             );
+            // Устройства WLED, временно отданные пользователю: панель показывает,
+            // что управление OSE приостановлено, и даёт его вернуть.
+            map.insert(
+                "wledPaused".to_string(),
+                json!({
+                    "strip": self.wled.is_paused(),
+                    "matrix": self.wled_matrix.is_paused(),
+                    "goal": self.wled_goal.is_paused(),
+                }),
+            );
             // Родные смайлы канала: оверлей открывает их по имени, а в анонимном
             // чате их нет — список приходит только от нас.
             map.insert(
@@ -3494,11 +3556,13 @@ struct WledBases {
     goal: Option<String>,
 }
 
-/// Куда относится ручное вкл/выкл: лента, матрица или оба устройства.
+/// Куда относится ручное вкл/выкл или пауза: лента, матрица, лента цели
+/// или все сразу.
 fn normalize_wled_target(target: &str) -> &'static str {
     match target.trim().to_ascii_lowercase().as_str() {
         "strip" => "strip",
         "matrix" => "matrix",
+        "goal" => "goal",
         _ => "all",
     }
 }

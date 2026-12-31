@@ -1107,7 +1107,9 @@
                     ? "settings.wledErrorMatrix"
                     : r.error === "unknown effect"
                       ? "settings.wledErrorEffect"
-                      : null;
+                      : r.error === "paused"
+                        ? "settings.wledErrorPaused"
+                        : null;
           const friendly = key ? t(key) : String(r.error || "");
           showToast(t("settings.wledFailed", { error: friendly }), true);
         }

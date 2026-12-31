@@ -98,6 +98,7 @@ export function createStateManager() {
       },
     },
     connectionStatus: {},
+    wledPaused: { strip: false, matrix: false, goal: false },
     wledDevices: {
       strip: { leds: null, matrix: null },
       matrix: { leds: null, matrix: null },
@@ -175,6 +176,7 @@ export function createStateManager() {
     state.obs = payload.obs || state.obs;
     state.soundboard = payload.soundboard || state.soundboard;
     state.wled = payload.wled || state.wled;
+    state.wledPaused = payload.wledPaused || state.wledPaused;
     state.donationMedia = payload.donationMedia || state.donationMedia;
     state.twitchRewards = payload.twitchRewards || state.twitchRewards;
     state.tts = payload.tts || state.tts;

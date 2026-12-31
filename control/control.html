@@ -1166,6 +1166,28 @@
           <div class="settings__actions">
             <button class="md-button md-button--tonal" id="addWledCommandBtn" data-i18n="settings.addWledCommand">+ Добавить команду</button>
           </div>
+          <div class="settings__subhead">
+            <h3 data-i18n="settings.wledWeb">Веб-интерфейс WLED</h3>
+          </div>
+          <p class="settings__desc" data-i18n="settings.wledWebHint">Полный интерфейс устройства: эффекты, палитры, сегменты, пресеты и настройки прошивки. На время работы OSE возвращает устройству исходное состояние и не трогает его — закройте интерфейс, чтобы вернуть управление.</p>
+          <div class="md-field">
+            <label data-i18n="settings.wledWebDevice">Устройство</label>
+            <select id="wledWebDevice">
+              <option value="strip" data-i18n="settings.wledWebStrip">Лента</option>
+              <option value="matrix" data-i18n="settings.wledWebMatrix">Матрица</option>
+              <option value="goal" data-i18n="settings.wledWebGoal">Лента цели доната</option>
+            </select>
+          </div>
+          <div class="settings__actions">
+            <button class="md-button md-button--tonal" id="wledWebOpenBtn" data-i18n="settings.wledWebOpen">Открыть интерфейс</button>
+            <button class="md-button" id="wledWebResumeBtn" data-i18n="settings.wledWebResume" hidden>Вернуть управление OSE</button>
+          </div>
+          <div id="wledWebFrameWrap" hidden>
+            <iframe id="wledWebFrame" class="wled-web-frame" title="WLED"></iframe>
+            <div class="settings__actions">
+              <button class="md-button md-button--tonal" id="wledWebCloseBtn" data-i18n="settings.wledWebResume">Вернуть управление OSE</button>
+            </div>
+          </div>
           <div class="settings__statuses">
             <span class="md-chip" id="chip-wled"><span class="md-chip__dot"></span><span class="md-chip__label">WLED</span></span>
           </div>

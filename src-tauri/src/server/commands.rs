@@ -1296,6 +1296,12 @@ pub fn handle_message(
             let target = payload.get("target").and_then(Value::as_str).unwrap_or("");
             diagnostics.wled_power_and_report(on, target);
         }
+        event_types::CMD_SET_WLED_PAUSED => {
+            let target = payload.get("target").and_then(Value::as_str).unwrap_or("");
+            let paused = js_truthy(payload.get("paused"));
+            diagnostics.set_wled_paused(target, paused);
+            broadcast_state(diagnostics);
+        }
         event_types::CMD_SET_DONATION_MEDIA_CONFIG => {
             {
                 let mut config = diagnostics.config();

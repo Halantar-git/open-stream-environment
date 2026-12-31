@@ -222,6 +222,7 @@ event_types! {
     CMD_SET_WLED_CONFIG => "cmd_set_wled_config",
     CMD_TEST_WLED => "cmd_test_wled",
     CMD_WLED_POWER => "cmd_wled_power",
+    CMD_SET_WLED_PAUSED => "cmd_set_wled_paused",
     CMD_GUEST_INVITE => "cmd_guest_invite",
     CMD_GUEST_ACCEPT => "cmd_guest_accept",
     CMD_GUEST_DECLINE => "cmd_guest_decline",
