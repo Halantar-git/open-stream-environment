@@ -47,8 +47,11 @@ describe("WLED effects", () => {
     const js = read("control/control.js");
     expect(html).toContain('src="../shared/wled-effects.js"');
     expect(html).toContain('<select id="wledEffect"></select>');
+    expect(html).toContain('<select id="wledMatrixEffect"></select>');
+    expect(html).toContain('id="wledMatrixHost"');
+    expect(html).toContain('id="wledMatrixDeviceInfo"');
     expect(js).toContain("SharedWledEffects");
-    expect(js).toContain("renderWledEffectOptions");
+    expect(js).toContain("renderWledEffectSelect");
   });
 
   test("подпись эффекта вне списка есть в обоих словарях", () => {
@@ -72,8 +75,22 @@ describe("WLED effects", () => {
       });
       expect(dictionary.help.wled.p5).toBeTruthy();
       expect(dictionary.help.wled.p6).toBeTruthy();
-      ["wledMatrix", "wledMatrixHint", "wledSpeed", "wledIntensity", "wledDeviceUnknown", "wledDeviceStrip", "wledDeviceMatrix"].forEach(
-        (key) => {
+      [
+        "wledMatrix",
+        "wledMatrixHost",
+        "wledMatrixHostHint",
+        "wledMatrixEffect",
+        "wledMatrixHint",
+        "wledStripEffect",
+        "wledSpeed",
+        "wledIntensity",
+        "wledDeviceUnknown",
+        "wledDeviceStrip",
+        "wledDeviceMatrix",
+        "wledDeviceStripOff",
+        "wledDeviceMatrixOff",
+        "wledDeviceMatrixMissing",
+      ].forEach((key) => {
           expect(dictionary.settings[key]).toBeTruthy();
         }
       );

@@ -229,9 +229,11 @@ const { EVENT_TYPES } = window.SharedEvents;
   const obsEnabledSwitch = document.getElementById("obsEnabledSwitch");
   const wledEnabledSwitch = document.getElementById("wledEnabledSwitch");
   const wledHostInput = document.getElementById("wledHost");
+  const wledMatrixHostInput = document.getElementById("wledMatrixHost");
   const wledBrightness = document.getElementById("wledBrightness");
   const wledBrightnessValue = document.getElementById("wledBrightnessValue");
   const wledEffectInput = document.getElementById("wledEffect");
+  const wledMatrixEffectInput = document.getElementById("wledMatrixEffect");
   const wledDurationInput = document.getElementById("wledDuration");
   const wledTestBtn = document.getElementById("wledTestBtn");
   const wledStatusEl = document.getElementById("wledStatus");
@@ -240,6 +242,7 @@ const { EVENT_TYPES } = window.SharedEvents;
   const wledCommandsList = document.getElementById("wledCommandsList");
   const addWledCommandBtn = document.getElementById("addWledCommandBtn");
   const wledDeviceInfo = document.getElementById("wledDeviceInfo");
+  const wledMatrixDeviceInfo = document.getElementById("wledMatrixDeviceInfo");
   const wledSpeedInput = document.getElementById("wledSpeed");
   const wledIntensityInput = document.getElementById("wledIntensity");
   const wledEffects = (window.SharedWledEffects && window.SharedWledEffects.WLED_EFFECTS) || [];
@@ -691,12 +694,16 @@ const { EVENT_TYPES } = window.SharedEvents;
     if (state.wled) {
       setSwitchState(wledEnabledSwitch, !!state.wled.enabled);
       if (wledHostInput && document.activeElement !== wledHostInput) wledHostInput.value = state.wled.host || "";
+      if (wledMatrixHostInput && document.activeElement !== wledMatrixHostInput) {
+        wledMatrixHostInput.value = state.wled.matrixHost || "";
+      }
       const wledBri = Math.round(state.wled.brightness ?? 80);
       if (wledBrightness) {
         wledBrightness.value = wledBri;
         if (wledBrightnessValue) wledBrightnessValue.textContent = `${wledBri}%`;
       }
-      if (wledEffectInput) renderWledEffectOptions(state.wled.effect ?? 0);
+      renderWledEffectSelect(wledEffectInput, state.wled.effect ?? 0);
+      renderWledEffectSelect(wledMatrixEffectInput, state.wled.matrixEffect ?? 0);
       if (wledDurationInput) wledDurationInput.value = state.wled.durationMs ?? 3000;
       if (wledSpeedInput) {
         wledSpeedInput.value = String(Math.max(0, Math.min(255, Math.round(Number(state.wled.speed ?? 128)))));
@@ -1286,15 +1293,30 @@ const { EVENT_TYPES } = window.SharedEvents;
     return wled2dEffects.has(id) ? `${name} (2D · ${id})` : `${name} (${id})`;
   }
 
+  function wledDeviceLine(device, isMatrix) {
+    if (device && device.matrix && device.matrix.w && device.matrix.h) {
+      return t("settings.wledDeviceMatrix", { w: device.matrix.w, h: device.matrix.h });
+    }
+    if (device && device.leds) {
+      return isMatrix
+        ? t("settings.wledDeviceMatrixMissing", { count: device.leds })
+        : t("settings.wledDeviceStrip", { count: device.leds });
+    }
+    return t("settings.wledDeviceUnknown");
+  }
+
   function renderWledDevice() {
-    if (!wledDeviceInfo) return;
-    const device = state.wledDevice || {};
-    if (device.matrix && device.matrix.w && device.matrix.h) {
-      wledDeviceInfo.textContent = t("settings.wledDeviceMatrix", { w: device.matrix.w, h: device.matrix.h });
-    } else if (device.leds) {
-      wledDeviceInfo.textContent = t("settings.wledDeviceStrip", { count: device.leds });
-    } else {
-      wledDeviceInfo.textContent = t("settings.wledDeviceUnknown");
+    const devices = state.wledDevices || {};
+    const wled = state.wled || {};
+    if (wledDeviceInfo) {
+      wledDeviceInfo.textContent = (wled.host || "").trim()
+        ? wledDeviceLine(devices.strip, false)
+        : t("settings.wledDeviceStripOff");
+    }
+    if (wledMatrixDeviceInfo) {
+      wledMatrixDeviceInfo.textContent = (wled.matrixHost || "").trim()
+        ? wledDeviceLine(devices.matrix, true)
+        : t("settings.wledDeviceMatrixOff");
     }
   }
 
@@ -1450,30 +1472,30 @@ const { EVENT_TYPES } = window.SharedEvents;
     }
   }
 
-  function renderWledEffectOptions(current) {
-    if (!wledEffectInput) return;
+  function renderWledEffectSelect(select, current) {
+    if (!select) return;
     const effect = Number.isFinite(Number(current)) ? Math.round(Number(current)) : 0;
-    if (!wledEffectInput.options.length) {
+    if (!select.options.length) {
       wledEffects.forEach(([id, name]) => {
         const option = document.createElement("option");
         option.value = String(id);
         option.textContent = wledEffectLabel(id, name);
-        wledEffectInput.appendChild(option);
+        select.appendChild(option);
       });
     }
-    let custom = wledEffectInput.querySelector('option[data-custom="1"]');
+    let custom = select.querySelector('option[data-custom="1"]');
     if (!wledEffects.some(([id]) => id === effect)) {
       if (!custom) {
         custom = document.createElement("option");
         custom.dataset.custom = "1";
-        wledEffectInput.appendChild(custom);
+        select.appendChild(custom);
       }
       custom.value = String(effect);
       custom.textContent = t("settings.wledEffectCustom", { id: effect });
     } else if (custom) {
       custom.remove();
     }
-    if (wledEffectInput.value !== String(effect)) wledEffectInput.value = String(effect);
+    if (select.value !== String(effect)) select.value = String(effect);
   }
 
   function sendDonationMediaConfig(patch) {
@@ -2581,6 +2603,9 @@ const { EVENT_TYPES } = window.SharedEvents;
     });
   }
   if (wledHostInput) wledHostInput.addEventListener("change", () => sendWledConfig({ host: wledHostInput.value.trim() }));
+  if (wledMatrixHostInput) {
+    wledMatrixHostInput.addEventListener("change", () => sendWledConfig({ matrixHost: wledMatrixHostInput.value.trim() }));
+  }
   if (wledBrightness) {
     wledBrightness.addEventListener("input", (e) => {
       if (wledBrightnessValue) wledBrightnessValue.textContent = `${e.target.value}%`;
@@ -2589,6 +2614,11 @@ const { EVENT_TYPES } = window.SharedEvents;
   }
   if (wledEffectInput) {
     wledEffectInput.addEventListener("change", () => sendWledConfig({ effect: Number(wledEffectInput.value) || 0 }));
+  }
+  if (wledMatrixEffectInput) {
+    wledMatrixEffectInput.addEventListener("change", () =>
+      sendWledConfig({ matrixEffect: Number(wledMatrixEffectInput.value) || 0 })
+    );
   }
   if (wledDurationInput) {
     wledDurationInput.addEventListener("change", () => sendWledConfig({ durationMs: Number(wledDurationInput.value) || 3000 }));
@@ -5134,7 +5164,7 @@ const { EVENT_TYPES } = window.SharedEvents;
         showWledResult(msg.payload || {});
         break;
       case EVENT_TYPES.WLED_DEVICE:
-        state.wledDevice = msg.payload || state.wledDevice;
+        state.wledDevices = msg.payload || state.wledDevices;
         renderWledDevice();
         break;
       case EVENT_TYPES.STREAM_INFO_RESULT:

@@ -224,6 +224,11 @@ pub struct WledConfig {
     pub brightness: u8,
     /// Номер эффекта WLED; 0 — Solid.
     pub effect: u8,
+    /// Адрес отдельного устройства с матрицей: пустой — матрица не подключена,
+    /// тогда вспышки идут только ленте (или одному устройству, если адрес ленты пуст).
+    pub matrix_host: String,
+    /// Эффект для матрицы: у неё он свой, чтобы 2D-эффект не попадал на ленту.
+    pub matrix_effect: u8,
     /// Скорость и интенсивность сегмента на время вспышки (0..255): для 2D-
     /// эффектов матрицы это основные регуляторы; после вспышки возвращаются.
     pub speed: u8,
@@ -248,6 +253,12 @@ impl WledConfig {
                 effect.id = format!("wled_fx_{}", index + 1);
             }
         }
+        let matrix_host = value
+            .get("matrixHost")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
         Self {
             enabled: value
                 .get("enabled")
@@ -257,6 +268,9 @@ impl WledConfig {
             brightness: number_in(value.get("brightness"), DEFAULT_BRIGHTNESS, 0.0, 100.0).round()
                 as u8,
             effect: number_in(value.get("effect"), DEFAULT_EFFECT, 0.0, 255.0).round() as u8,
+            matrix_host,
+            matrix_effect: number_in(value.get("matrixEffect"), DEFAULT_EFFECT, 0.0, 255.0).round()
+                as u8,
             speed: number_in(value.get("speed"), DEFAULT_SPEED, 0.0, 255.0).round() as u8,
             intensity: number_in(value.get("intensity"), DEFAULT_INTENSITY, 0.0, 255.0).round()
                 as u8,
@@ -278,6 +292,8 @@ impl WledConfig {
             "host": self.host,
             "brightness": self.brightness,
             "effect": self.effect,
+            "matrixHost": self.matrix_host,
+            "matrixEffect": self.matrix_effect,
             "speed": self.speed,
             "intensity": self.intensity,
             "durationMs": self.duration_ms,
@@ -285,6 +301,49 @@ impl WledConfig {
             "commands": self.commands.iter().map(WledCommand::to_json).collect::<Vec<_>>(),
         })
     }
+
+    /// Настроенные устройства: лента и, если задан адрес, матрица. Вспышка
+    /// уходит каждому — со своим эффектом из настроек.
+    pub fn targets(&self) -> Vec<WledTarget> {
+        let mut targets = Vec::new();
+        if let Some(base) = base_url(&self.host) {
+            targets.push(WledTarget {
+                matrix: false,
+                base,
+                effect: self.effect,
+            });
+        }
+        if let Some(base) = base_url(&self.matrix_host) {
+            targets.push(WledTarget {
+                matrix: true,
+                base,
+                effect: self.matrix_effect,
+            });
+        }
+        targets
+    }
+}
+
+/// Куда слать вспышку: устройство (лента или матрица), его адрес и эффект по
+/// умолчанию.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WledTarget {
+    pub matrix: bool,
+    pub base: String,
+    pub effect: u8,
+}
+
+/// Параметры вспышки, общие для всех устройств. `effect: None` — взять эффект
+/// устройства из настроек (у ленты и матрицы он свой), `Some` — эффект своего
+/// пресета (он одинаков для обоих устройств).
+#[derive(Clone, Copy, Debug)]
+pub struct FlashStyle {
+    pub color: [u8; 3],
+    pub brightness: u8,
+    pub speed: u8,
+    pub intensity: u8,
+    pub duration_ms: u64,
+    pub effect: Option<u8>,
 }
 
 /// Цвет вспышки для вида события. Яркие и различимые оттенки: на ленте
@@ -440,6 +499,11 @@ pub fn empty_device_info() -> Value {
     json!({ "leds": null, "matrix": null })
 }
 
+/// Сведения об обоих устройствах для снимка состояния: лента и матрица отдельно.
+pub fn empty_devices_info() -> Value {
+    json!({ "strip": empty_device_info(), "matrix": empty_device_info() })
+}
+
 async fn post_state(base: &str, state: &Value) -> Result<(), String> {
     let response = http_client()
         .post(format!("{base}/json/state"))
@@ -472,12 +536,14 @@ pub struct FlashRequest {
 }
 
 /// Куда сообщать состояние ленты: `connecting` перед проверкой, `connected`
-/// после удачного запроса и `error` — после неудачного.
-pub type StatusFn = Arc<dyn Fn(&str) + Send + Sync>;
+/// после удачного запроса и `error` — после неудачного. Первый аргумент —
+/// адрес устройства: ответ от старого адреса после смены настроек не должен
+/// менять статус нового.
+pub type StatusFn = Arc<dyn Fn(&str, &str) + Send + Sync>;
 
 /// Куда сообщать сведения об устройстве из `/json/info`: число светодиодов и
 /// размеры матрицы (или пустые поля, если устройство не опрошено).
-pub type DeviceFn = Arc<dyn Fn(Value) + Send + Sync>;
+pub type DeviceFn = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
 /// Задача работнику: вспышка, ручное вкл/выкл или проверка связи.
 enum WledTask {
@@ -515,7 +581,7 @@ impl WledHandle {
                             WledTask::Flash(request) => {
                                 let result = apply_flash(&request, &mut baseline).await;
                                 let ok = result.is_ok();
-                                status(if ok { "connected" } else { "error" });
+                                status(&request.base, if ok { "connected" } else { "error" });
                                 if let Some(reply) = request.reply {
                                     let _ = reply.send(result);
                                 }
@@ -532,19 +598,19 @@ impl WledHandle {
                                 // ленте, и старый baseline спорил бы с ним.
                                 cancel_restore(&mut baseline, &mut restore_at, &base).await;
                                 let result = set_power(&base, on).await;
-                                status(if result.is_ok() { "connected" } else { "error" });
+                                status(&base, if result.is_ok() { "connected" } else { "error" });
                                 if let Some(reply) = reply {
                                     let _ = reply.send(result);
                                 }
                             }
                             WledTask::Probe { base } => {
-                                status("connecting");
+                                status(&base, "connecting");
                                 match fetch_info(&base).await {
                                     Ok(info) => {
-                                        device(device_info_from_info(&info));
-                                        status("connected");
+                                        device(&base, device_info_from_info(&info));
+                                        status(&base, "connected");
                                     }
-                                    Err(_) => status("error"),
+                                    Err(_) => status(&base, "error"),
                                 }
                             }
                         }
@@ -642,12 +708,16 @@ mod tests {
             "host": " 192.168.1.50 ",
             "brightness": 250,
             "effect": -5,
+            "matrixHost": " 192.168.1.51 ",
+            "matrixEffect": 126,
             "speed": 300,
             "intensity": -5,
             "durationMs": 10,
         }));
         assert!(config.enabled);
         assert_eq!(config.host, "192.168.1.50");
+        assert_eq!(config.matrix_host, "192.168.1.51");
+        assert_eq!(config.matrix_effect, 126);
         assert_eq!(config.brightness, 100);
         assert_eq!(config.effect, 0);
         assert_eq!(config.speed, 255);
@@ -680,6 +750,39 @@ mod tests {
         assert_eq!(payload["seg"][0]["pal"], json!(0));
         assert_eq!(payload["seg"][0]["sx"], json!(190));
         assert_eq!(payload["seg"][0]["ix"], json!(64));
+    }
+
+    #[test]
+    fn targets_include_strip_and_separate_matrix() {
+        let none = WledConfig::from_json(&json!({ "enabled": true }));
+        assert!(none.targets().is_empty());
+
+        let both = WledConfig::from_json(&json!({
+            "enabled": true,
+            "host": "192.168.1.50",
+            "effect": 5,
+            "matrixHost": " 192.168.1.51 ",
+            "matrixEffect": 126,
+        }));
+        let targets = both.targets();
+        assert_eq!(targets.len(), 2);
+        assert!(!targets[0].matrix);
+        assert_eq!(targets[0].base, "http://192.168.1.50");
+        assert_eq!(targets[0].effect, 5);
+        assert!(targets[1].matrix);
+        assert_eq!(targets[1].base, "http://192.168.1.51");
+        assert_eq!(targets[1].effect, 126);
+
+        let matrix_only = WledConfig::from_json(&json!({
+            "enabled": true,
+            "host": "",
+            "matrixHost": "10.0.0.2",
+            "matrixEffect": 126,
+        }));
+        let targets = matrix_only.targets();
+        assert_eq!(targets.len(), 1);
+        assert!(targets[0].matrix);
+        assert_eq!(targets[0].base, "http://10.0.0.2");
     }
 
     #[test]

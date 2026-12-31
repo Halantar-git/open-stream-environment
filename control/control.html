@@ -1075,7 +1075,7 @@
           </div>
           <div class="properties__row">
             <div class="md-field">
-              <label data-i18n="settings.wledEffect">Эффект</label>
+              <label data-i18n="settings.wledStripEffect">Эффект ленты</label>
               <select id="wledEffect"></select>
             </div>
             <div class="md-field">
@@ -1090,8 +1090,18 @@
           <div class="settings__subhead">
             <h3 data-i18n="settings.wledMatrix">Матрица (2D)</h3>
           </div>
+          <div class="md-field">
+            <label data-i18n="settings.wledMatrixHost">Адрес матрицы</label>
+            <input type="text" id="wledMatrixHost" placeholder="192.168.1.51" spellcheck="false" autocomplete="off" />
+            <span class="md-field__hint" data-i18n="settings.wledMatrixHostHint">Отдельное устройство WLED с матрицей; пусто — матрица не подключена, вспышки идут только ленте.</span>
+          </div>
+          <div class="md-field">
+            <label data-i18n="settings.wledMatrixEffect">Эффект матрицы</label>
+            <select id="wledMatrixEffect"></select>
+          </div>
           <p class="settings__desc" id="wledDeviceInfo"></p>
-          <p class="settings__desc" data-i18n="settings.wledMatrixHint">Устройство определяется автоматически по ответу WLED: строка выше показывает ленту или размеры матрицы. Для 2D-эффектов (помечены в списке) задаются скорость и интенсивность, а палитра вспышки собирается из цветов события; после вспышки прежние параметры ленты возвращаются.</p>
+          <p class="settings__desc" id="wledMatrixDeviceInfo"></p>
+          <p class="settings__desc" data-i18n="settings.wledMatrixHint">Лента и матрица проверяются по /json/info: строки выше показывают подсоединённые устройства. Для 2D-эффектов (помечены в списке) задаются скорость и интенсивность, а палитра вспышки собирается из цветов события; после вспышки прежние параметры сегмента возвращаются.</p>
           <div class="properties__row">
             <div class="md-field">
               <label data-i18n="settings.wledSpeed">Скорость (0–255)</label>

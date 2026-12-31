@@ -53,7 +53,7 @@ export function createStateManager() {
     obsScenes: [],
     obs: { enabled: false, host: "127.0.0.1", port: 4455, password: "", sceneMap: { main: "", start: "", brb: "", talk: "", guests: "", end: "", wheel: "", video: "", poll: "" } },
     soundboard: { enabled: true, volume: 0.8, queueMode: false, sounds: [] },
-    wled: { enabled: false, host: "", brightness: 80, effect: 0, speed: 128, intensity: 128, durationMs: 3000, effects: [], commands: [] },
+    wled: { enabled: false, host: "", brightness: 80, effect: 0, matrixHost: "", matrixEffect: 0, speed: 128, intensity: 128, durationMs: 3000, effects: [], commands: [] },
     donationMedia: { enabled: true, volume: 0.8, rules: [] },
     twitchRewards: [],
     tts: { enabled: true, volume: 0.9, rate: 1, lang: "ru-RU", voice: "" },
@@ -98,7 +98,7 @@ export function createStateManager() {
       },
     },
     connectionStatus: {},
-    wledDevice: { leds: null, matrix: null },
+    wledDevices: { strip: { leds: null, matrix: null }, matrix: { leds: null, matrix: null } },
     sessionDonations: null, // счёт донатов текущего стрима (для превью «Счётчика»)
 
     wheelConfig: { musicVolume: 50, effectsVolume: 90, x: 960, y: 540 },
@@ -196,7 +196,7 @@ export function createStateManager() {
     state.poll = payload.poll || state.poll;
     state.chatBot = payload.chatBot || state.chatBot;
     state.connectionStatus = payload.connectionStatus || state.connectionStatus;
-    state.wledDevice = payload.wledDevice || state.wledDevice;
+    state.wledDevices = payload.wledDevices || state.wledDevices;
     state.sessionDonations = payload.sessionDonations || state.sessionDonations;
     state.longshot = payload.longshot || state.longshot;
     state.tickerMessages = Array.isArray(payload.tickerMessages) ? payload.tickerMessages : [];
