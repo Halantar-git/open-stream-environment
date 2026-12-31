@@ -227,6 +227,14 @@ const { EVENT_TYPES } = window.SharedEvents;
   const donatexWidgetMusicInput = document.getElementById("donatexWidgetMusic");
   const youtubeEnabledSwitch = document.getElementById("youtubeEnabledSwitch");
   const obsEnabledSwitch = document.getElementById("obsEnabledSwitch");
+  const wledEnabledSwitch = document.getElementById("wledEnabledSwitch");
+  const wledHostInput = document.getElementById("wledHost");
+  const wledBrightness = document.getElementById("wledBrightness");
+  const wledBrightnessValue = document.getElementById("wledBrightnessValue");
+  const wledEffectInput = document.getElementById("wledEffect");
+  const wledDurationInput = document.getElementById("wledDuration");
+  const wledTestBtn = document.getElementById("wledTestBtn");
+  const wledStatusEl = document.getElementById("wledStatus");
   const obsHostInput = document.getElementById("obsHost");
   const obsPortInput = document.getElementById("obsPort");
   const obsPasswordInput = document.getElementById("obsPassword");
@@ -670,6 +678,17 @@ const { EVENT_TYPES } = window.SharedEvents;
       soundboardVolume.value = vol;
       soundboardVolumeValue.textContent = `${vol}%`;
       renderSoundboard();
+    }
+    if (state.wled) {
+      setSwitchState(wledEnabledSwitch, !!state.wled.enabled);
+      if (wledHostInput && document.activeElement !== wledHostInput) wledHostInput.value = state.wled.host || "";
+      const wledBri = Math.round(state.wled.brightness ?? 80);
+      if (wledBrightness) {
+        wledBrightness.value = wledBri;
+        if (wledBrightnessValue) wledBrightnessValue.textContent = `${wledBri}%`;
+      }
+      if (wledEffectInput) wledEffectInput.value = state.wled.effect ?? 0;
+      if (wledDurationInput) wledDurationInput.value = state.wled.durationMs ?? 3000;
     }
     if (state.donationMedia) {
       setSwitchState(donationMediaEnabledSwitch, !!state.donationMedia.enabled);
@@ -1236,6 +1255,10 @@ const { EVENT_TYPES } = window.SharedEvents;
 
   function sendSoundboardConfig(patch) {
     send(EVENT_TYPES.CMD_SET_SOUNDBOARD_CONFIG, { config: patch });
+  }
+
+  function sendWledConfig(patch) {
+    send(EVENT_TYPES.CMD_SET_WLED_CONFIG, { config: patch });
   }
 
   function sendDonationMediaConfig(patch) {
@@ -2264,6 +2287,27 @@ const { EVENT_TYPES } = window.SharedEvents;
     }
   }
 
+  function showWledResult(result) {
+    if (!result) return;
+    const power = result.action === "power";
+    let text;
+    if (result.ok) {
+      text = power
+        ? t(result.on ? "settings.wledPowerOnDone" : "settings.wledPowerOffDone")
+        : t("settings.wledTestDone");
+    } else {
+      const errorKey = result.error === "disabled" ? "settings.wledErrorDisabled" : result.error === "no host" ? "settings.wledErrorHost" : null;
+      const friendly = errorKey ? t(errorKey) : String(result.error || "");
+      text = t("settings.wledFailed", { error: friendly });
+    }
+    if (wledStatusEl) {
+      wledStatusEl.hidden = false;
+      wledStatusEl.textContent = text;
+      wledStatusEl.dataset.state = result.ok ? "ok" : "error";
+    }
+    showToast(text, "", "wled");
+  }
+
   if (createClipBtn) {
     createClipBtn.addEventListener("click", () => send(EVENT_TYPES.CMD_CREATE_CLIP, {}));
   }
@@ -2280,6 +2324,31 @@ const { EVENT_TYPES } = window.SharedEvents;
 
   wireSwitch(soundboardQueueSwitch, (on) => sendSoundboardConfig({ queueMode: on }));
   wireSwitch(soundboardEnabledSwitch, (on) => sendSoundboardConfig({ enabled: on }));
+
+  wireSwitch(wledEnabledSwitch, (on) => sendWledConfig({ enabled: on }));
+  if (wledHostInput) wledHostInput.addEventListener("change", () => sendWledConfig({ host: wledHostInput.value.trim() }));
+  if (wledBrightness) {
+    wledBrightness.addEventListener("input", (e) => {
+      if (wledBrightnessValue) wledBrightnessValue.textContent = `${e.target.value}%`;
+    });
+    wledBrightness.addEventListener("change", (e) => sendWledConfig({ brightness: Number(e.target.value) }));
+  }
+  if (wledEffectInput) {
+    wledEffectInput.addEventListener("change", () => sendWledConfig({ effect: Number(wledEffectInput.value) || 0 }));
+  }
+  if (wledDurationInput) {
+    wledDurationInput.addEventListener("change", () => sendWledConfig({ durationMs: Number(wledDurationInput.value) || 3000 }));
+  }
+  if (wledTestBtn) {
+    wledTestBtn.addEventListener("click", () => {
+      if (wledStatusEl) {
+        wledStatusEl.hidden = false;
+        wledStatusEl.textContent = t("settings.wledTesting");
+        delete wledStatusEl.dataset.state;
+      }
+      send(EVENT_TYPES.CMD_TEST_WLED, {});
+    });
+  }
 
   if (donationMediaVolume) {
     donationMediaVolume.addEventListener("input", (e) => {
@@ -4796,6 +4865,9 @@ const { EVENT_TYPES } = window.SharedEvents;
         break;
       case EVENT_TYPES.DONATEX_QUEUE_RESULT:
         daPanel.showDonatexResult(msg.payload || {});
+        break;
+      case EVENT_TYPES.WLED_RESULT:
+        showWledResult(msg.payload || {});
         break;
       case EVENT_TYPES.STREAM_INFO_RESULT:
         handleStreamInfoResult(msg.payload || {});

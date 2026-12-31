@@ -1058,6 +1058,37 @@
           </div>
         </div>
 
+        <div class="settings__card md-card" id="settingsCardWled">
+          <div class="settings__card-head">
+            <h2 data-i18n="settings.wled">WLED</h2>
+            <div class="md-switch" id="wledEnabledSwitch" role="switch" aria-checked="false" data-i18n-title="settings.integrationSwitch"><div class="md-switch__thumb"></div></div>
+          </div>
+          <p class="settings__desc" data-i18n="settings.wledDesc">Подсветка WLED по событиям стрима: лента вспыхивает цветом события и возвращается к прежнему состоянию.</p>
+          <div class="md-field">
+            <label data-i18n="settings.wledHost">Адрес ленты</label>
+            <input type="text" id="wledHost" placeholder="192.168.1.50" spellcheck="false" autocomplete="off" />
+            <span class="md-field__hint" data-i18n="settings.wledHostHint">IP-адрес или имя устройства в локальной сети, например 192.168.1.50 или wled.local.</span>
+          </div>
+          <div class="md-field">
+            <label><span data-i18n="settings.wledBrightness">Яркость</span>: <span id="wledBrightnessValue">80%</span></label>
+            <input type="range" id="wledBrightness" min="0" max="100" step="1" value="80" />
+          </div>
+          <div class="properties__row">
+            <div class="md-field">
+              <label data-i18n="settings.wledEffect">Эффект WLED (0 — Solid)</label>
+              <input type="number" id="wledEffect" min="0" max="255" step="1" value="0" />
+            </div>
+            <div class="md-field">
+              <label data-i18n="settings.wledDuration">Вспышка, мс</label>
+              <input type="number" id="wledDuration" min="300" max="30000" step="100" value="3000" />
+            </div>
+          </div>
+          <div class="settings__actions">
+            <button class="md-button md-button--tonal" id="wledTestBtn" data-i18n="settings.wledTest">Проверить</button>
+          </div>
+          <p class="settings__hint" id="wledStatus" hidden></p>
+        </div>
+
         <div class="settings__card md-card">
           <div class="settings__card-head">
             <h2 data-i18n="settings.guests">Гостевые камеры</h2>

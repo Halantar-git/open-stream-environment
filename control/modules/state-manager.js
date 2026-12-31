@@ -53,6 +53,7 @@ export function createStateManager() {
     obsScenes: [],
     obs: { enabled: false, host: "127.0.0.1", port: 4455, password: "", sceneMap: { main: "", start: "", brb: "", talk: "", guests: "", end: "", wheel: "", video: "", poll: "" } },
     soundboard: { enabled: true, volume: 0.8, queueMode: false, sounds: [] },
+    wled: { enabled: false, host: "", brightness: 80, effect: 0, durationMs: 3000 },
     donationMedia: { enabled: true, volume: 0.8, rules: [] },
     twitchRewards: [],
     tts: { enabled: true, volume: 0.9, rate: 1, lang: "ru-RU", voice: "" },
@@ -168,6 +169,7 @@ export function createStateManager() {
     state.notificationRepeats = typeof payload.notificationRepeats === "number" ? payload.notificationRepeats : state.notificationRepeats;
     state.obs = payload.obs || state.obs;
     state.soundboard = payload.soundboard || state.soundboard;
+    state.wled = payload.wled || state.wled;
     state.donationMedia = payload.donationMedia || state.donationMedia;
     state.twitchRewards = payload.twitchRewards || state.twitchRewards;
     state.tts = payload.tts || state.tts;

@@ -62,6 +62,13 @@
     "queueMode": false,
     "sounds": []
   },
+  "wled": {
+    "enabled": false,
+    "host": "",
+    "brightness": 80,
+    "effect": 0,
+    "durationMs": 3000
+  },
   "donationMedia": {
     "enabled": true,
     "volume": 0.8,

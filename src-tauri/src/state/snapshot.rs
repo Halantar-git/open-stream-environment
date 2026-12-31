@@ -227,6 +227,7 @@ pub fn snapshot(config: &ConfigFile, db: &Database, runtime: &Runtime) -> Value 
     );
     out.insert("obs".to_string(), obs);
     out.insert("soundboard".to_string(), field(config, "soundboard"));
+    out.insert("wled".to_string(), field(config, "wled"));
     out.insert(
         "tickerMessages".to_string(),
         field(config, "ticker_messages"),

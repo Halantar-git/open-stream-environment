@@ -277,6 +277,16 @@ const SECTIONS = [
     ],
   },
   {
+    id: "wled",
+    title: "help.wled.title",
+    blocks: [
+      { type: "p", key: "help.wled.p1" },
+      { type: "p", key: "help.wled.p2" },
+      { type: "p", key: "help.wled.p3" },
+      { type: "p", key: "help.wled.p4" },
+    ],
+  },
+  {
     id: "soundboard",
     title: "help.soundboard.title",
     blocks: [

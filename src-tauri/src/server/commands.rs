@@ -1210,6 +1210,14 @@ pub fn handle_message(
             }
             broadcast_state(diagnostics);
         }
+        event_types::CMD_SET_WLED_CONFIG => {
+            {
+                let mut config = diagnostics.config();
+                let patch = payload.get("config").cloned().unwrap_or_else(|| json!({}));
+                config::set_wled_config(&mut config, &patch);
+            }
+            broadcast_state(diagnostics);
+        }
         event_types::CMD_DONATEX_SKIP_CURRENT
         | event_types::CMD_DONATEX_SKIP_ALL
         | event_types::CMD_DONATEX_MUSIC_SKIP => {
@@ -1264,6 +1272,11 @@ pub fn handle_message(
                 .map(crate::state::js_string)
                 .unwrap_or_default();
             diagnostics.trigger_soundboard(&sound_id, "Тест");
+        }
+        event_types::CMD_TEST_WLED => diagnostics.test_wled_and_report(),
+        event_types::CMD_WLED_POWER => {
+            let on = js_truthy(payload.get("on"));
+            diagnostics.wled_power_and_report(on);
         }
         event_types::CMD_SET_DONATION_MEDIA_CONFIG => {
             {

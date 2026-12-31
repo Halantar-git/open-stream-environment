@@ -86,6 +86,8 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
       `<button class="debug-panel__btn" data-test="poll">${t("debug.testPoll")}</button>`;
     const slotButton =
       `<button class="debug-panel__btn" data-test="slot">${t("debug.testSlot")}</button>`;
+    const wledButton =
+      `<button class="debug-panel__btn" data-test="wled">${t("debug.testWled")}</button>`;
     // Hype Train — не только карточка: кнопка "next" поднимает уровень и
     // обновляет состояние виджета, поэтому проверяется вся цепочка сразу.
     const hypeButtons =
@@ -103,6 +105,8 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
       <div class="debug-panel__grid">${hypeButtons}</div>
       <div class="debug-panel__group">${t("debug.slot")}</div>
       <div class="debug-panel__grid">${slotButton}</div>
+      <div class="debug-panel__group">${t("debug.wled")}</div>
+      <div class="debug-panel__grid">${wledButton}</div>
     `;
 
     testsEl.querySelectorAll("[data-test]").forEach((btn) => {
@@ -118,6 +122,8 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
           send(EVENT_TYPES.CMD_TEST_HYPE_TRAIN, { action: "end" });
         } else if (kind === "slot") {
           send(EVENT_TYPES.CMD_TEST_SLOT, {});
+        } else if (kind === "wled") {
+          send(EVENT_TYPES.CMD_TEST_WLED, {});
         } else {
           send(EVENT_TYPES.CMD_TEST_ALERT, { kind });
         }

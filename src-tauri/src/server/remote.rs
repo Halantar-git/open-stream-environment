@@ -62,6 +62,14 @@ pub fn handle(diagnostics: &Diagnostics, message: &Value) {
             let user = text(&payload, "user");
             diagnostics.trigger_soundboard(&sound_id, &user);
         }
+        // WLED: проверочная вспышка и ручное вкл/выкл ленты.
+        "WLED_TEST" => diagnostics.test_wled_and_report(),
+        "WLED_ON" => diagnostics.wled_power_and_report(true),
+        "WLED_OFF" => diagnostics.wled_power_and_report(false),
+        "WLED_POWER" => {
+            let on = js_truthy(payload.get("on"));
+            diagnostics.wled_power_and_report(on);
+        }
         "CAMERA_SET" => {
             let angle_id = text(&payload, "angleId");
             let obs = diagnostics.obs();

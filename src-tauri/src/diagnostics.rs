@@ -43,6 +43,7 @@ use crate::integrations::twitch_chat_control::{EmitFn, SpawnFn, TwitchChatContro
 use crate::integrations::twitch_eventsub::SUBSCRIBE_URL;
 use crate::integrations::twitch_eventsub_control::{ConfigFn, StatsFn, TwitchEventsControl};
 use crate::integrations::twitch_helix::{TokenFuture, Tokens, TOKEN_URL};
+use crate::integrations::wled::{self, FlashRequest, WledConfig, WledHandle};
 use crate::integrations::youtube_live_control::{
     GetFn, YoutubeConfigFn, YoutubeLiveControl, TOKEN_URL as YOUTUBE_TOKEN_URL,
 };
@@ -164,6 +165,8 @@ pub struct Diagnostics {
     guests: Arc<crate::server::guest::GuestHub>,
     /// OBS WebSocket: подключение и запросы.
     obs: Arc<ObsClient>,
+    /// WLED: вспышки ленты по событиям стрима (см. `integrations::wled`).
+    wled: WledHandle,
     /// Очередь алертов: одна на приложение, отдаёт алерты по одному.
     alert_queue: Arc<AlertQueue>,
     /// Целевая сцена, куда вернуться после заставки (пока играет видео).
@@ -326,6 +329,7 @@ impl Diagnostics {
                 reader,
             ))
         };
+        let wled = WledHandle::spawn(spawn_task());
         let youtube = {
             let get: GetFn = Arc::new(http::bearer_get_text);
             let tokens = youtube_tokens(Arc::clone(&config));
@@ -411,6 +415,7 @@ impl Diagnostics {
             current_session: Arc::new(Mutex::new(None)),
             guests: Arc::new(crate::server::guest::GuestHub::new()),
             obs,
+            wled,
             alert_queue,
             pending_video: Mutex::new(None),
             donatex_music_now: Mutex::new(None),
@@ -921,6 +926,7 @@ impl Diagnostics {
             queue: Arc::clone(&self.alert_queue),
             clients: Arc::clone(&self.clients),
             obs: Arc::clone(&self.obs),
+            wled: self.wled.clone(),
             database: Arc::clone(&self.database),
             chat_bot: Arc::clone(&self.chat_bot),
             remote_scene: Arc::clone(&self.remote_scene),
@@ -1468,6 +1474,113 @@ impl Diagnostics {
         true
     }
 
+    /// Вспышка WLED по виду события: цвет берётся из таблицы, остальное — из
+    /// настроек. Выключенная интеграция или пустой адрес — молча ничего.
+    pub fn flash_wled(&self, kind: &str) {
+        flash_wled_for_event(kind, &self.config, &self.wled);
+    }
+
+    /// Проверочная вспышка белым: панель, «Отладка» и пульт ждут ответ
+    /// кадром `wled_result`.
+    pub fn test_wled_and_report(&self) {
+        let (tx, rx) = oneshot::channel();
+        self.wled_flash([255, 255, 255], Some(tx));
+        self.report_wled("test", json!({}), rx);
+    }
+
+    /// Включить или выключить ленту с итогом в `wled_result`.
+    pub fn wled_power_and_report(&self, on: bool) {
+        let (tx, rx) = oneshot::channel();
+        self.wled_power(on, Some(tx));
+        self.report_wled("power", json!({ "on": on }), rx);
+    }
+
+    /// Настройки ленты WLED: границы и умолчания — в `WledConfig`.
+    pub fn wled_config(&self) -> WledConfig {
+        let config = self.config();
+        WledConfig::from_json(config.get("wled").unwrap_or(&Value::Null))
+    }
+
+    fn wled_flash(&self, color: [u8; 3], reply: Option<oneshot::Sender<Result<(), String>>>) {
+        let config = self.wled_config();
+        if !config.enabled {
+            if let Some(reply) = reply {
+                let _ = reply.send(Err("disabled".to_string()));
+            }
+            return;
+        }
+        let Some(base) = wled::base_url(&config.host) else {
+            if let Some(reply) = reply {
+                let _ = reply.send(Err("no host".to_string()));
+            }
+            return;
+        };
+        self.wled.flash(FlashRequest {
+            base,
+            color,
+            brightness: config.brightness,
+            effect: config.effect,
+            duration_ms: config.duration_ms,
+            reply,
+        });
+    }
+
+    fn wled_power(&self, on: bool, reply: Option<oneshot::Sender<Result<(), String>>>) {
+        let config = self.wled_config();
+        if !config.enabled {
+            if let Some(reply) = reply {
+                let _ = reply.send(Err("disabled".to_string()));
+            }
+            return;
+        }
+        let Some(base) = wled::base_url(&config.host) else {
+            if let Some(reply) = reply {
+                let _ = reply.send(Err("no host".to_string()));
+            }
+            return;
+        };
+        self.wled.power(base, on, reply);
+    }
+
+    fn report_wled(
+        &self,
+        action: &'static str,
+        extra: Value,
+        rx: oneshot::Receiver<Result<(), String>>,
+    ) {
+        let clients = Arc::clone(&self.clients);
+        let log = self.logger("wled");
+        std::mem::drop(tauri::async_runtime::spawn(async move {
+            let result = match rx.await {
+                Ok(result) => result,
+                Err(_) => Err("worker stopped".to_string()),
+            };
+            let mut out = Map::new();
+            out.insert("action".to_string(), Value::from(action));
+            if let Value::Object(fields) = extra {
+                for (key, value) in fields {
+                    out.insert(key, value);
+                }
+            }
+            match result {
+                Ok(()) => {
+                    out.insert("ok".to_string(), Value::Bool(true));
+                    log.success("wled command done", Some(&Value::Object(out.clone())));
+                }
+                Err(error) => {
+                    out.insert("ok".to_string(), Value::Bool(false));
+                    out.insert("error".to_string(), Value::from(error));
+                    log.warn("wled command failed", Some(&Value::Object(out.clone())));
+                }
+            }
+            let frame = json!({
+                "type": event_types::WLED_RESULT,
+                "payload": Value::Object(out),
+            });
+            clients.broadcast_text(&frame.to_string());
+        }));
+    }
+
     /// Перезапустить чтение чата Twitch по текущим настройкам.
     ///
     /// Зовётся при старте приложения, при смене канала и по кнопке
@@ -1679,6 +1792,7 @@ impl Diagnostics {
             map.entry("durationMs".to_string()).or_insert(default);
         }
         self.broadcast(event_types::ALERT, payload);
+        self.flash_wled(kind);
     }
 
     /// Повторить событие из истории — как `replayEvent` в JS: запись берётся по
@@ -2991,6 +3105,7 @@ struct BusContext {
     queue: Arc<AlertQueue>,
     clients: Arc<ClientRegistry>,
     obs: Arc<ObsClient>,
+    wled: WledHandle,
     database: Arc<Database>,
     chat_bot: Arc<ChatBot>,
     remote_scene: Arc<OnceLock<RemoteSceneFn>>,
@@ -3001,6 +3116,30 @@ struct BusContext {
     hype_train: Arc<Mutex<Option<Value>>>,
 }
 
+/// Вспышка WLED по событию шины: настройки читаются из общего конфига, а
+/// вспышку выполняет работник (`WledHandle`). Выключенная интеграция и пустой
+/// адрес — молча ничего.
+fn flash_wled_for_event(kind: &str, config: &Arc<Mutex<ConfigFile>>, wled: &WledHandle) {
+    let parsed = {
+        let config = config.lock().unwrap_or_else(|error| error.into_inner());
+        WledConfig::from_json(config.get("wled").unwrap_or(&Value::Null))
+    };
+    if !parsed.enabled {
+        return;
+    }
+    let Some(base) = wled::base_url(&parsed.host) else {
+        return;
+    };
+    wled.flash(FlashRequest {
+        base,
+        color: wled::color_for_kind(kind),
+        brightness: parsed.brightness,
+        effect: parsed.effect,
+        duration_ms: parsed.duration_ms,
+        reply: None,
+    });
+}
+
 fn apply_bus_event(event: &Value, ctx: &BusContext) {
     let BusContext {
         config,
@@ -3009,6 +3148,7 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
         clients,
         obs,
         database,
+        wled,
         chat_bot,
         remote_scene,
         notifier,
@@ -3021,6 +3161,9 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
         "alert" => {
             publish_alert_static(&payload, config, queue, clients);
             apply_alert_side_effects(&payload, config, runtime, database, clients, rates);
+            if let Some(kind) = payload.get("kind").and_then(Value::as_str) {
+                flash_wled_for_event(kind, config, wled);
+            }
             // Донат и фолловер — повод поблагодарить в чате, если владелец
             // написал текст в настройках бота.
             match payload.get("kind").and_then(Value::as_str) {
@@ -3175,6 +3318,7 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
                     queue,
                     clients,
                 );
+                flash_wled_for_event("hype_train", config, wled);
             }
         }
         "donatex_ai_event" => {

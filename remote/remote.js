@@ -48,6 +48,7 @@
     CMD_CREATE_CLIP: "cmd_create_clip",
     CMD_CREATE_STREAM_MARKER: "cmd_create_stream_marker",
     TWITCH_ACTION_RESULT: "twitch_action_result",
+    WLED_RESULT: "wled_result",
     ALERT_QUEUE_UPDATE: "alert_queue_update",
     CMD_ALERT_QUEUE_PAUSE: "cmd_alert_queue_pause",
     CMD_ALERT_QUEUE_RESUME: "cmd_alert_queue_resume",
@@ -1083,6 +1084,21 @@
               ? t("settings.twitchActionDenied")
               : String(r.error || "");
           showToast(t(isClip ? "settings.clipFailed" : "settings.markerFailed", { error: friendly }), true);
+        }
+        break;
+      }
+      case EVENT_TYPES.WLED_RESULT: {
+        const r = msg.payload || {};
+        if (r.ok) {
+          const done =
+            r.action === "power"
+              ? t(r.on ? "remote.wledOnDone" : "remote.wledOffDone")
+              : t("remote.wledTestDone");
+          showToast(done, false);
+        } else {
+          const key = r.error === "disabled" ? "settings.wledErrorDisabled" : r.error === "no host" ? "settings.wledErrorHost" : null;
+          const friendly = key ? t(key) : String(r.error || "");
+          showToast(t("settings.wledFailed", { error: friendly }), true);
         }
         break;
       }

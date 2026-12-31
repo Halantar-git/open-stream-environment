@@ -546,6 +546,34 @@ pub fn set_soundboard_config(config: &mut ConfigFile, patch: &Value) -> Value {
     put_section(config, "soundboard", soundboard)
 }
 
+/// WLED: адрес, яркость, эффект и длительность вспышки. Патч доливается в секцию,
+/// а границы и умолчания берутся из `WledConfig` — те же, что при чтении, поэтому
+/// панель и работник вспышек не разойдутся.
+pub fn set_wled_config(config: &mut ConfigFile, patch: &Value) -> Value {
+    let mut merged = section(config, "wled");
+    if let Some(patch) = patch.as_object() {
+        for key in ["enabled", "host", "brightness", "effect", "durationMs"] {
+            if let Some(value) = patch.get(key) {
+                merged.insert(key.to_string(), value.clone());
+            }
+        }
+    }
+    let parsed = crate::integrations::wled::WledConfig::from_json(&Value::Object(merged));
+    let mut wled = Map::new();
+    wled.insert("enabled".to_string(), Value::Bool(parsed.enabled));
+    wled.insert("host".to_string(), Value::from(parsed.host));
+    wled.insert(
+        "brightness".to_string(),
+        number_value(f64::from(parsed.brightness)),
+    );
+    wled.insert("effect".to_string(), number_value(f64::from(parsed.effect)));
+    wled.insert(
+        "durationMs".to_string(),
+        number_value(parsed.duration_ms as f64),
+    );
+    put_section(config, "wled", wled)
+}
+
 pub fn set_streamdeck_config(config: &mut ConfigFile, patch: &Value) -> Value {
     let mut streamdeck = section(config, "streamdeck");
     if let Some(icons) = patch.get("icons").and_then(Value::as_object) {
@@ -955,6 +983,7 @@ pub fn set_integration_enabled(
         "donatex" => "donatex",
         "youtube" => "youtube",
         "obs" => "obs",
+        "wled" => "wled",
         _ => return None,
     };
     let mut section = section(config, key);
@@ -1244,6 +1273,21 @@ pub fn normalize_config(config: &mut ConfigFile) {
     // Медиа для донатов: правила «сумма → звук/картинка/видео».
     crate::state::donation_media::normalize_config(config);
 
+    // WLED: границы и умолчания берутся из того же `WledConfig`, что читает работник.
+    let wled = crate::integrations::wled::WledConfig::from_json(
+        config.get("wled").unwrap_or(&Value::Null),
+    );
+    config.set(
+        "wled",
+        json!({
+            "enabled": wled.enabled,
+            "host": wled.host,
+            "brightness": wled.brightness,
+            "effect": wled.effect,
+            "durationMs": wled.duration_ms,
+        }),
+    );
+
     // Stream Deck.
     let sd = object_or_empty(config.get("streamdeck"));
     let icons = merge_maps(
@@ -1424,6 +1468,7 @@ pub fn replace_config(
         "youtube",
         "goal",
         "donationVoice",
+        "wled",
     ] {
         next.insert(
             key.to_string(),
@@ -1930,6 +1975,50 @@ mod tests {
                 "videoFile": "",
                 "title": "Reward",
             })
+        );
+    }
+
+    #[test]
+    fn wled_config_is_clamped_and_ignores_unknown_fields() {
+        let fixture = Fixture::new("wled");
+        let mut config = fixture.config();
+
+        let wled = set_wled_config(
+            &mut config,
+            &json!({
+                "enabled": true,
+                "host": " 192.168.1.50 ",
+                "brightness": 250,
+                "effect": -5,
+                "durationMs": 1,
+                "unknown": "ignored",
+            }),
+        );
+
+        assert_eq!(wled["enabled"], json!(true));
+        assert_eq!(wled["host"], json!("192.168.1.50"));
+        assert_eq!(wled["brightness"], json!(100));
+        assert_eq!(wled["effect"], json!(0));
+        assert_eq!(wled["durationMs"], json!(300));
+        assert!(wled.get("unknown").is_none());
+    }
+
+    #[test]
+    fn normalization_fills_wled_defaults() {
+        let fixture = Fixture::new("wled-normalize");
+        let mut config = fixture.config();
+
+        normalize_config(&mut config);
+
+        assert_eq!(
+            config.get("wled"),
+            Some(&json!({
+                "enabled": false,
+                "host": "",
+                "brightness": 80,
+                "effect": 0,
+                "durationMs": 3000,
+            }))
         );
     }
 

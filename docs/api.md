@@ -663,6 +663,7 @@ curl -X POST -H "Content-Type: application/zip" -H "x-ose-install: 1" \
 | `DONATEX_QUEUE_RESULT` | `donatex_queue_result` | { action: 'skipCurrent'\|'skipAll'\|'musicSkip', ok, skipped?, skippedCount?, error? } — итог кнопок очереди DonateX |
 | `STREAM_INFO_RESULT` | `stream_info_result` | { action: 'load'\|'apply', twitch, youtube } — название/категория/теги/описание эфира; `error: 'disabled'` — сервис выключен и ничего не получал |
 | `STREAM_CATEGORIES_RESULT` | `stream_categories_result` | { service: 'twitch'\|'youtube', query, ok, items: [{ id, name }] } — подсказки категорий |
+| `WLED_RESULT` | `wled_result` | { action: 'test'\|'power', on?, ok, error? } — итог кнопок WLED (вспышка, вкл/выкл) |
 | `CHANNEL_EMOTES` | `channel_emotes` | { emotes: [{ name, url }] } — родные смайлы канала; анонимному IRC они не видны |
 | `GUEST_STATUS` | `guest_status` | { slots: [{ slot, name, state, guest? }] } — server -> все локальные окна |
 | `GUEST_INVITE` | `guest_invite` | { slot, token, host, port } — server -> панель после создания приглашения |
@@ -782,6 +783,9 @@ curl -X POST -H "Content-Type: application/zip" -H "x-ose-install: 1" \
 | `CMD_SET_DONATION_VOICE` | `cmd_set_donation_voice` | { config: { donationAlerts?, volume? } } |
 | `CMD_TEST_SOUNDBOARD` | `cmd_test_soundboard` | { soundId } |
 | `CMD_SET_STREAMDECK_CONFIG` | `cmd_set_streamdeck_config` |  |
+| `CMD_SET_WLED_CONFIG` | `cmd_set_wled_config` | { config: { enabled?, host?, brightness?, effect?, durationMs? } } |
+| `CMD_TEST_WLED` | `cmd_test_wled` | {} — проверочная вспышка белым цветом |
+| `CMD_WLED_POWER` | `cmd_wled_power` | { on } — вкл/выкл ленту |
 | `CMD_GUEST_INVITE` | `cmd_guest_invite` | { slot, name? } |
 | `CMD_GUEST_ACCEPT` | `cmd_guest_accept` | { slot } |
 | `CMD_GUEST_DECLINE` | `cmd_guest_decline` | { slot } |

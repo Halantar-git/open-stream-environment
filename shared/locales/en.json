@@ -152,6 +152,8 @@
     "hypeTrainEnd": "End train",
     "slot": "Slot machine",
     "testSlot": "Spin",
+    "wled": "WLED",
+    "testWled": "Test strip",
     "logs": "Logs",
     "clear": "Clear"
   },
@@ -443,6 +445,21 @@
     "addObsCommand": "+ Add command",
     "obsCommandLabel": "Name",
     "obsCommandRequestType": "RequestType (e.g. ToggleInputMute)",
+    "wled": "WLED",
+    "wledDesc": "WLED lighting for stream events: the strip flashes in the event color and returns to its previous state.",
+    "wledHost": "Strip address",
+    "wledHostHint": "IP address or host name on the local network, e.g. 192.168.1.50 or wled.local.",
+    "wledBrightness": "Brightness",
+    "wledEffect": "WLED effect (0 — Solid)",
+    "wledDuration": "Flash, ms",
+    "wledTest": "Test",
+    "wledTesting": "Sending a test flash…",
+    "wledTestDone": "WLED: flash sent — the strip responded.",
+    "wledPowerOnDone": "WLED: strip turned on.",
+    "wledPowerOffDone": "WLED: strip turned off.",
+    "wledFailed": "WLED failed: {{error}}",
+    "wledErrorDisabled": "integration is off",
+    "wledErrorHost": "strip address is empty",
     "soundboard": "Soundboard",
     "soundboardDesc": "Play sounds and animations for Twitch channel points: reward → audio file + image/GIF.",
     "soundboardVolume": "Volume",
@@ -1959,6 +1976,13 @@
     "soundboard": "Soundboard",
     "noSounds": "No sounds",
     "soundboardUser": "Web Remote",
+    "wled": "WLED",
+    "wledTest": "Test",
+    "wledOn": "On",
+    "wledOff": "Off",
+    "wledTestDone": "WLED: flash sent",
+    "wledOnDone": "WLED: strip on",
+    "wledOffDone": "WLED: strip off",
     "poll": "Poll"
   },
   "overlay": {
@@ -2163,6 +2187,13 @@
       "s3": "Press “Set up scenes in OBS” and confirm — the scenes and sources appear in OBS.",
       "s4": "Add your gameplay capture source to the main scene (Main in the mapping) and move it below “OSE Overlay”: OBS puts new sources on top, and the capture would cover the overlay."
     },
+    "wled": {
+      "title": "WLED",
+      "p1": "Addressable WLED lighting on your local network: on stream events the strip flashes in the event color and returns to its previous state after the set time.",
+      "p2": "Set the device address (e.g. 192.168.1.50 or wled.local), turn the integration on, and adjust brightness, effect (0 — Solid) and flash duration in milliseconds. The Test button in the card, Debug panel and remote sends a white flash and reports the result.",
+      "p3": "Colors: donation — gold, follow — green, sub — purple, gift — pink, bits — orange, raid — cyan, Hype Train — aqua, reward — violet, wheel and giveaway — yellow. A new alert overrides the previous flash and pushes the restore time, while manual on/off from the remote cancels the restore.",
+      "p4": "All communication with the strip happens on the app server: the browser and overlay never need the device address, so lighting works even when the overlay is open on another computer."
+    },
     "soundboard": {
       "title": "Soundboard",
       "p1": "Map a Twitch channel-points reward to a sound file and an image/GIF animation.",
@@ -2181,7 +2212,7 @@
     "remote": {
       "title": "Web Remote",
       "p1": "Open from a phone or tablet on the same Wi-Fi network using the address shown in the header.",
-      "p2": "From the remote you can switch scenes, control the wheel, poll and death counter, spin the slot machine, trigger soundboard sounds, send test alerts (raid and Hype Train included), skip and stop Donation music tracks, run OBS commands, change the theme, switch cameras, trigger effects and send chat messages.",
+      "p2": "From the remote you can switch scenes, control the wheel, poll and death counter, spin the slot machine, trigger soundboard sounds, send test alerts (raid and Hype Train included), skip and stop Donation music tracks, run OBS commands, change the theme, switch cameras, trigger effects and send chat messages, and test or turn the WLED strip on and off.",
       "p3": "The Wheel tab holds the wheel settings (command, participants, list position, volume, speed) and the participant list: add and remove viewers right from the remote.",
       "p4": "Next to the webcam there is a microphone mute button — set the audio input name in Settings → OBS.",
       "p5": "The Chat tab has an input at the bottom — you can not only follow the message feed but also send your own messages to Twitch chat.",
