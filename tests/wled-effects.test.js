@@ -73,4 +73,30 @@ describe("WLED effects", () => {
       expect(dictionary.help.wled.p5).toBeTruthy();
     }
   });
+
+  test("в отладке есть варианты теста подсветки по событиям", () => {
+    const debug = read("control/modules/debug-panel.js");
+    expect(debug).toContain("WLED_TESTS");
+    ["wled_donation", "wled_follow", "wled_sub", "wled_raid", "wled_hype_train", "wled_reward"].forEach((test) => {
+      expect(debug).toContain(test);
+    });
+    for (const file of ["shared/locales/ru.json", "shared/locales/en.json"]) {
+      const dictionary = JSON.parse(read(file));
+      [
+        "testWled",
+        "wledDonation",
+        "wledFollow",
+        "wledSub",
+        "wledGift",
+        "wledCheer",
+        "wledRaid",
+        "wledHypeTrain",
+        "wledReward",
+        "wledWheel",
+        "wledSlot",
+      ].forEach((key) => {
+        expect(dictionary.debug[key]).toBeTruthy();
+      });
+    }
+  });
 });

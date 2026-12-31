@@ -43,6 +43,22 @@ const ALERT_TESTS = [
   ["raid", "alert.raid"],
 ];
 
+const WLED_TESTS = [
+  // Белая вспышка — проверка связи и общих настроек, остальные — цвета событий:
+  // так видно, что нужный цвет доходит до ленты, без карточки и очереди алертов.
+  ["wled", "", "debug.testWled"],
+  ["wled_donation", "donation", "debug.wledDonation"],
+  ["wled_follow", "follow", "debug.wledFollow"],
+  ["wled_sub", "sub", "debug.wledSub"],
+  ["wled_gift_sub", "gift_sub", "debug.wledGift"],
+  ["wled_cheer", "cheer", "debug.wledCheer"],
+  ["wled_raid", "raid", "debug.wledRaid"],
+  ["wled_hype_train", "hype_train", "debug.wledHypeTrain"],
+  ["wled_reward", "reward", "debug.wledReward"],
+  ["wled_wheel_winner", "wheel_winner", "debug.wledWheel"],
+  ["wled_slot_result", "slot_result", "debug.wledSlot"],
+];
+
 export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
   const panel = el("debugPanel");
   const testsEl = el("debugTests");
@@ -86,8 +102,9 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
       `<button class="debug-panel__btn" data-test="poll">${t("debug.testPoll")}</button>`;
     const slotButton =
       `<button class="debug-panel__btn" data-test="slot">${t("debug.testSlot")}</button>`;
-    const wledButton =
-      `<button class="debug-panel__btn" data-test="wled">${t("debug.testWled")}</button>`;
+    const wledButtons = WLED_TESTS.map(
+      ([test, , key]) => `<button class="debug-panel__btn" data-test="${test}">${t(key)}</button>`
+    ).join("");
     // Hype Train — не только карточка: кнопка "next" поднимает уровень и
     // обновляет состояние виджета, поэтому проверяется вся цепочка сразу.
     const hypeButtons =
@@ -106,7 +123,7 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
       <div class="debug-panel__group">${t("debug.slot")}</div>
       <div class="debug-panel__grid">${slotButton}</div>
       <div class="debug-panel__group">${t("debug.wled")}</div>
-      <div class="debug-panel__grid">${wledButton}</div>
+      <div class="debug-panel__grid">${wledButtons}</div>
     `;
 
     testsEl.querySelectorAll("[data-test]").forEach((btn) => {
@@ -122,8 +139,9 @@ export function initDebugPanel({ t, ICONS, send, EVENT_TYPES }) {
           send(EVENT_TYPES.CMD_TEST_HYPE_TRAIN, { action: "end" });
         } else if (kind === "slot") {
           send(EVENT_TYPES.CMD_TEST_SLOT, {});
-        } else if (kind === "wled") {
-          send(EVENT_TYPES.CMD_TEST_WLED, {});
+        } else if (kind === "wled" || kind.startsWith("wled_")) {
+          const variant = WLED_TESTS.find(([test]) => test === kind);
+          send(EVENT_TYPES.CMD_TEST_WLED, variant && variant[1] ? { kind: variant[1] } : {});
         } else {
           send(EVENT_TYPES.CMD_TEST_ALERT, { kind });
         }

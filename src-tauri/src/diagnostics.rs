@@ -1498,6 +1498,14 @@ impl Diagnostics {
         self.report_wled("test", json!({ "effectId": effect_id }), rx);
     }
 
+    /// Проверочная вспышка цветом вида события: тот же цвет и те же настройки,
+    /// что в настоящем алерте, но без карточки и очереди.
+    pub fn test_wled_kind_and_report(&self, kind: &str) {
+        let (tx, rx) = oneshot::channel();
+        self.wled_flash(wled::color_for_kind(kind), Some(tx));
+        self.report_wled("test", json!({ "kind": kind }), rx);
+    }
+
     /// Включить или выключить ленту с итогом в `wled_result`.
     pub fn wled_power_and_report(&self, on: bool) {
         let (tx, rx) = oneshot::channel();

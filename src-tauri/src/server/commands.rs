@@ -1278,7 +1278,14 @@ pub fn handle_message(
                 .get("effectId")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            diagnostics.test_wled_effect_and_report(effect_id);
+            let kind = payload.get("kind").and_then(Value::as_str).unwrap_or("");
+            if !effect_id.is_empty() {
+                diagnostics.test_wled_effect_and_report(effect_id);
+            } else if !kind.is_empty() {
+                diagnostics.test_wled_kind_and_report(kind);
+            } else {
+                diagnostics.test_wled_and_report();
+            }
         }
         event_types::CMD_WLED_POWER => {
             let on = js_truthy(payload.get("on"));
