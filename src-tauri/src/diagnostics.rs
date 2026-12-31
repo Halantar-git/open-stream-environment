@@ -329,7 +329,6 @@ impl Diagnostics {
                 reader,
             ))
         };
-        let wled = WledHandle::spawn(spawn_task());
         let youtube = {
             let get: GetFn = Arc::new(http::bearer_get_text);
             let tokens = youtube_tokens(Arc::clone(&config));
@@ -351,6 +350,14 @@ impl Diagnostics {
             chrono::Utc::now().timestamp_millis(),
             &initialized,
         )));
+        let wled = {
+            let runtime = Arc::clone(&runtime);
+            let clients = Arc::clone(&clients);
+            let status: crate::integrations::wled::StatusFn = Arc::new(move |status: &str| {
+                emit_connection_status(&runtime, &clients, "wled", status);
+            });
+            WledHandle::spawn(spawn_task(), status)
+        };
         let wheel = WheelCycle::new(
             Arc::clone(&runtime),
             Arc::clone(&clients),
@@ -380,7 +387,7 @@ impl Diagnostics {
             )
         };
 
-        Ok(Self {
+        let diagnostics = Self {
             storage,
             app_name: DEFAULT_APP_NAME.to_string(),
             version: Some(env!("CARGO_PKG_VERSION").to_string()),
@@ -432,7 +439,9 @@ impl Diagnostics {
             server: OnceLock::new(),
             remote_scene: Arc::new(OnceLock::new()),
             notifier: Arc::new(OnceLock::new()),
-        })
+        };
+        diagnostics.refresh_wled_status();
+        Ok(diagnostics)
     }
 
     pub fn storage(&self) -> &Storage {
@@ -1519,6 +1528,25 @@ impl Diagnostics {
         WledConfig::from_json(config.get("wled").unwrap_or(&Value::Null))
     }
 
+    /// Пересчитать статус WLED по настройкам: выключена — `disabled`, без адреса —
+    /// `not_configured`, с адресом — сразу проверить доступность (`connecting` →
+    /// `connected`/`error`). Зовётся при старте, после смены настроек и импорта.
+    pub fn refresh_wled_status(&self) {
+        let config = self.wled_config();
+        if !config.enabled {
+            self.report_wled_status("disabled");
+            return;
+        }
+        match wled::base_url(&config.host) {
+            Some(base) => self.wled.probe(base),
+            None => self.report_wled_status("not_configured"),
+        }
+    }
+
+    fn report_wled_status(&self, status: &str) {
+        emit_connection_status(&self.runtime, &self.clients, "wled", status);
+    }
+
     fn wled_flash(&self, color: [u8; 3], reply: Option<oneshot::Sender<Result<(), String>>>) {
         let config = self.wled_config();
         if !config.enabled {
@@ -2021,6 +2049,7 @@ impl Diagnostics {
         self.restart_youtube();
         // Импорт мог принести раскладку с таймером (или убрать его).
         self.sync_longshot_activity();
+        self.refresh_wled_status();
         self.broadcast_state();
     }
 
@@ -3166,6 +3195,25 @@ struct BusContext {
     /// Текущий Hype Train — под `Arc`: шина правит его из фоновой задачи EventSub,
     /// а снимок читает при подключении оверлея.
     hype_train: Arc<Mutex<Option<Value>>>,
+}
+
+/// Обновить статус службы в рантайме и разослать `connection_status` всем
+/// клиентам — то же, что делал бы `bus_emit` для события шины.
+fn emit_connection_status(
+    runtime: &Arc<Mutex<Runtime>>,
+    clients: &Arc<ClientRegistry>,
+    service: &str,
+    status: &str,
+) {
+    runtime
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .set_connection_status(service, status);
+    let frame = json!({
+        "type": event_types::CONNECTION_STATUS,
+        "payload": { "service": service, "status": status },
+    });
+    clients.broadcast_text(&frame.to_string());
 }
 
 /// Вспышка WLED по виду события: цвет из таблицы, остальное — из настроек.

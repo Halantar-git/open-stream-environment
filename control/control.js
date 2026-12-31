@@ -570,7 +570,7 @@ const { EVENT_TYPES } = window.SharedEvents;
   // ---- status FAB → jump to the matching settings card ----
   function onStatusClick(service) {
     const cardId =
-      ({ twitchChat: "settingsCardTwitch", twitchEvents: "settingsCardTwitch", donationAlerts: "settingsCardDonationAlerts", donatex: "settingsCardDonatex", youtube: "settingsCardYoutube", obs: "settingsCardObs" })[service];
+      ({ twitchChat: "settingsCardTwitch", twitchEvents: "settingsCardTwitch", donationAlerts: "settingsCardDonationAlerts", donatex: "settingsCardDonatex", youtube: "settingsCardYoutube", obs: "settingsCardObs", wled: "settingsCardWled" })[service];
     switchView("settings");
     const card = cardId && document.getElementById(cardId);
     if (card) {

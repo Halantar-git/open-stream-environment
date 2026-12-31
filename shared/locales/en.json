@@ -2215,7 +2215,7 @@
     },
     "wled": {
       "title": "WLED",
-      "p1": "Addressable WLED lighting on your local network: on stream events the strip flashes in the event color and returns to its previous state after the set time.",
+      "p1": "Addressable WLED lighting on your local network: on stream events the strip flashes in the event color and returns to its previous state after the set time. The WLED chip in the card and in the status bar shows the strip connection: connected, error, not configured or disabled.",
       "p2": "Set the device address (e.g. 192.168.1.50 or wled.local), turn the integration on, and adjust brightness, an effect from the full embedded WLED list (the number in parentheses is the fx value sent to the firmware) and flash duration in milliseconds. The list comes from WLED 16.1: unavailable effects won't run on an older firmware, while a saved number outside the list stays as a separate entry. The Test button in the card and remote sends a white flash and reports the result, while the Debug panel has a white flash and the main event colors — without an alert card or queue.",
       "p3": "Colors: donation — gold, follow — green, sub — purple, gift — pink, bits — orange, raid — cyan, Hype Train — aqua, reward — violet, wheel and giveaway — yellow. A new alert overrides the previous flash and pushes the restore time, while manual on/off from the remote cancels the restore.",
       "p4": "All communication with the strip happens on the app server: the browser and overlay never need the device address, so lighting works even when the overlay is open on another computer.",

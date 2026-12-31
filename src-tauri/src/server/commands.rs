@@ -331,6 +331,7 @@ pub fn handle_message(
                 Some("donatex") => diagnostics.restart_donatex(),
                 Some("youtube") => diagnostics.restart_youtube(),
                 Some("obs") => diagnostics.restart_obs(),
+                Some("wled") => diagnostics.refresh_wled_status(),
                 _ => {}
             }
         }
@@ -1187,6 +1188,7 @@ pub fn handle_message(
                 "donatex" => diagnostics.restart_donatex(),
                 "youtube" => diagnostics.restart_youtube(),
                 "obs" => diagnostics.restart_obs(),
+                "wled" => diagnostics.refresh_wled_status(),
                 _ => {}
             }
             broadcast_state(diagnostics);
@@ -1216,6 +1218,7 @@ pub fn handle_message(
                 let patch = payload.get("config").cloned().unwrap_or_else(|| json!({}));
                 config::set_wled_config(&mut config, &patch);
             }
+            diagnostics.refresh_wled_status();
             broadcast_state(diagnostics);
         }
         event_types::CMD_DONATEX_SKIP_CURRENT

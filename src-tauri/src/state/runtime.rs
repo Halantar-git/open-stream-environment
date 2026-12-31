@@ -105,6 +105,7 @@ impl Runtime {
             Value::from(initial_status(config, "youtube", "accessToken")),
         );
         connection_status.insert("obs".to_string(), Value::from("not_configured"));
+        connection_status.insert("wled".to_string(), Value::from(initial_wled_status(config)));
 
         Self {
             started_at: now_ms,
@@ -644,6 +645,29 @@ fn initial_status(config: &Map<String, Value>, section: &str, token: &str) -> &'
     }
 }
 
+/// Начальное состояние WLED: у ленты нет постоянного соединения, она отвечает
+/// на HTTP-запросы. Выключенная интеграция — `disabled`, включённая без адреса
+/// — `not_configured`, с адресом — `connecting` до первой проверки.
+fn initial_wled_status(config: &Map<String, Value>) -> &'static str {
+    let wled = config.get("wled");
+    let enabled = wled
+        .and_then(|wled| wled.get("enabled"))
+        .is_some_and(|value| js_truthy(Some(value)));
+    if !enabled {
+        return "disabled";
+    }
+    let host = wled
+        .and_then(|wled| wled.get("host"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    if host.is_empty() {
+        "not_configured"
+    } else {
+        "connecting"
+    }
+}
+
 /// `Math.max(0, (deathCount || 0) + delta)`.
 fn clamp_deaths(value: f64) -> f64 {
     if value.is_nan() || value < 0.0 {
@@ -698,6 +722,7 @@ mod tests {
         assert_eq!(status["donationAlerts"], json!("not_configured"));
         assert_eq!(status["youtube"], json!("not_configured"));
         assert_eq!(status["obs"], json!("not_configured"));
+        assert_eq!(status["wled"], json!("disabled"));
     }
 
     #[test]
@@ -711,6 +736,30 @@ mod tests {
             runtime.connection_status()["twitchEvents"],
             json!("connecting")
         );
+    }
+
+    #[test]
+    fn wled_starts_by_configuration() {
+        let disabled = Runtime::new(0, &config());
+        assert_eq!(disabled.connection_status()["wled"], json!("disabled"));
+
+        let no_host = Runtime::new(
+            0,
+            &json!({ "wled": { "enabled": true, "host": "  " } })
+                .as_object()
+                .cloned()
+                .unwrap(),
+        );
+        assert_eq!(no_host.connection_status()["wled"], json!("not_configured"));
+
+        let ready = Runtime::new(
+            0,
+            &json!({ "wled": { "enabled": true, "host": "192.168.1.50" } })
+                .as_object()
+                .cloned()
+                .unwrap(),
+        );
+        assert_eq!(ready.connection_status()["wled"], json!("connecting"));
     }
 
     #[test]

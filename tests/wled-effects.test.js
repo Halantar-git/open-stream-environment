@@ -74,6 +74,13 @@ describe("WLED effects", () => {
     }
   });
 
+  test("WLED есть среди служб статуса и в карточке", () => {
+    const { CONNECTION_SERVICES } = require("../shared/events");
+    expect(CONNECTION_SERVICES).toContain("wled");
+    expect(read("control/control.html")).toContain('id="chip-wled"');
+    expect(read("control/modules/ws-client.js")).toContain('"wled"');
+  });
+
   test("в отладке есть варианты теста подсветки по событиям", () => {
     const debug = read("control/modules/debug-panel.js");
     expect(debug).toContain("WLED_TESTS");

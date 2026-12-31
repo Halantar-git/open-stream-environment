@@ -29,7 +29,7 @@
 //! Работник хранит исходное состояние (`baseline`) и держит только последнюю
 //! вспышку — новая просто сдвигает время возврата.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
@@ -410,13 +410,20 @@ pub struct FlashRequest {
     pub reply: Option<oneshot::Sender<Result<(), String>>>,
 }
 
-/// Задача работнику: вспышка или ручное вкл/выкл ленты.
+/// Куда сообщать состояние ленты: `connecting` перед проверкой, `connected`
+/// после удачного запроса и `error` — после неудачного.
+pub type StatusFn = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Задача работнику: вспышка, ручное вкл/выкл или проверка связи.
 enum WledTask {
     Flash(FlashRequest),
     Power {
         base: String,
         on: bool,
         reply: Option<oneshot::Sender<Result<(), String>>>,
+    },
+    Probe {
+        base: String,
     },
 }
 
@@ -427,7 +434,7 @@ pub struct WledHandle {
 }
 
 impl WledHandle {
-    pub fn spawn(spawn: SpawnFn) -> Self {
+    pub fn spawn(spawn: SpawnFn, status: StatusFn) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<WledTask>();
         (spawn)(Box::pin(async move {
             let mut baseline: Option<(String, Value)> = None;
@@ -443,6 +450,7 @@ impl WledHandle {
                             WledTask::Flash(request) => {
                                 let result = apply_flash(&request, &mut baseline).await;
                                 let ok = result.is_ok();
+                                status(if ok { "connected" } else { "error" });
                                 if let Some(reply) = request.reply {
                                     let _ = reply.send(result);
                                 }
@@ -459,9 +467,15 @@ impl WledHandle {
                                 // ленте, и старый baseline спорил бы с ним.
                                 cancel_restore(&mut baseline, &mut restore_at, &base).await;
                                 let result = set_power(&base, on).await;
+                                status(if result.is_ok() { "connected" } else { "error" });
                                 if let Some(reply) = reply {
                                     let _ = reply.send(result);
                                 }
+                            }
+                            WledTask::Probe { base } => {
+                                status("connecting");
+                                let result = fetch_state(&base).await;
+                                status(if result.is_ok() { "connected" } else { "error" });
                             }
                         }
                     }
@@ -488,6 +502,11 @@ impl WledHandle {
         reply: Option<oneshot::Sender<Result<(), String>>>,
     ) {
         let _ = self.tx.send(WledTask::Power { base, on, reply });
+    }
+
+    /// Проверить доступность ленты, не меняя её состояние.
+    pub fn probe(&self, base: String) {
+        let _ = self.tx.send(WledTask::Probe { base });
     }
 }
 
