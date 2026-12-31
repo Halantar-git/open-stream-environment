@@ -31,6 +31,7 @@
 //! устройство между вспышками и возвращает исходное состояние, когда
 //! интеграцию выключают, меняют адрес или приложение закрывается.
 
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -49,6 +50,16 @@ pub const MAX_DURATION_MS: f64 = 30000.0;
 pub const MAX_EFFECTS: usize = 30;
 pub const MAX_COMMANDS: usize = 50;
 pub const DEFAULT_COLOR: [u8; 3] = [255, 255, 255];
+pub const DEFAULT_MATRIX_IDLE_COLOR: &str = "#9146ff";
+pub const DEFAULT_MATRIX_IDLE_COLOR_RGB: [u8; 3] = [0x91, 0x46, 0xff];
+/// Номер эффекта WLED «Scrolling Text»: через него идут бегущая строка события
+/// и статичный экран счётчика фолловеров.
+pub const MATRIX_TEXT_EFFECT: u8 = 122;
+/// Порт DDP (Distributed Display Protocol) — по нему WLED принимает готовые
+/// кадры в реальном времени, минуя эффекты прошивки.
+pub const DDP_PORT: u16 = 4048;
+const ROLL_FRAMES: u32 = 24;
+const ROLL_FRAME_MS: u64 = 33;
 
 fn text_field(value: &Value, key: &str) -> String {
     value
@@ -162,6 +173,14 @@ pub fn color_to_hex(color: [u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", color[0], color[1], color[2])
 }
 
+fn color_field(value: Option<&Value>, default: [u8; 3]) -> String {
+    value
+        .and_then(Value::as_str)
+        .and_then(color_from_hex)
+        .map(color_to_hex)
+        .unwrap_or_else(|| color_to_hex(default))
+}
+
 fn effects_from_json(value: Option<&Value>) -> Vec<WledEffect> {
     value
         .and_then(Value::as_array)
@@ -236,6 +255,15 @@ pub struct WledConfig {
     pub speed: u8,
     pub intensity: u8,
     pub duration_ms: u64,
+    /// Что показывает матрица в покое: `off` — обратное как было, `followers` —
+    /// экран счётчика фолловеров.
+    pub matrix_idle_mode: String,
+    /// Цвет счётчика и бегущей строки на матрице (`#rrggbb`).
+    pub matrix_idle_color: String,
+    /// Раскладка змейкой у 2D-матриц WS2812B: нечётные строки идут справа налево.
+    pub matrix_serpentine: bool,
+    /// Показывать ли текст события на матрице вместо обычной цветовой вспышки.
+    pub matrix_event_text: bool,
     pub effects: Vec<WledEffect>,
     pub commands: Vec<WledCommand>,
 }
@@ -283,6 +311,22 @@ impl WledConfig {
                 MAX_DURATION_MS,
             )
             .round() as u64,
+            matrix_idle_mode: match text_field(value, "matrixIdleMode").as_str() {
+                "followers" => "followers".to_string(),
+                _ => "off".to_string(),
+            },
+            matrix_idle_color: color_field(
+                value.get("matrixIdleColor"),
+                DEFAULT_MATRIX_IDLE_COLOR_RGB,
+            ),
+            matrix_serpentine: value
+                .get("matrixSerpentine")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            matrix_event_text: value
+                .get("matrixEventText")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
             effects,
             commands: commands_from_json(value.get("commands")),
         }
@@ -299,6 +343,10 @@ impl WledConfig {
             "speed": self.speed,
             "intensity": self.intensity,
             "durationMs": self.duration_ms,
+            "matrixIdleMode": self.matrix_idle_mode,
+            "matrixIdleColor": self.matrix_idle_color,
+            "matrixSerpentine": self.matrix_serpentine,
+            "matrixEventText": self.matrix_event_text,
             "effects": self.effects.iter().map(WledEffect::to_json).collect::<Vec<_>>(),
             "commands": self.commands.iter().map(WledCommand::to_json).collect::<Vec<_>>(),
         })
@@ -443,6 +491,392 @@ pub fn restore_payload(state: &Value) -> Value {
     Value::Object(out)
 }
 
+/// Тело `POST /json/state` для текста на матрице: эффект Scrolling Text
+/// (`fx: 122`), текст в поле `n` сегмента — его же берёт прошивка WLED.
+/// `speed: 0` останавливает бегущую строку: так число фолловеров стоит на
+/// месте, пока матрица в покое.
+pub fn matrix_text_payload(text: &str, color: [u8; 3], brightness: u8, speed: u8) -> Value {
+    let cleaned: String = text
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .take(64)
+        .collect();
+    let bri = ((u32::from(brightness.min(100)) * 255 + 50) / 100) as u8;
+    json!({
+        "on": true,
+        "bri": bri,
+        "transition": 4,
+        "seg": [{
+            "id": 0,
+            "col": [[color[0], color[1], color[2]], [color[0], color[1], color[2]], [color[0], color[1], color[2]]],
+            "fx": MATRIX_TEXT_EFFECT,
+            "sx": speed,
+            "pal": 0,
+            "n": cleaned,
+        }],
+    })
+}
+
+/// Короткий читаемый текст события для бегущей строки на матрице. Узкий экран
+/// не вмещает подписи целиком, поэтому имена видов — английские и короткие.
+pub fn matrix_event_text(alert: &Value) -> Option<String> {
+    let kind = alert.get("kind").and_then(Value::as_str)?;
+    let field = |key: &str| match alert.get(key) {
+        Some(Value::String(text)) => text.trim().to_string(),
+        Some(Value::Number(number)) => number.to_string(),
+        Some(Value::Bool(flag)) => flag.to_string(),
+        Some(_) => String::new(),
+        None => String::new(),
+    };
+    let raw_user = field("user");
+    let user = if raw_user.is_empty() {
+        "anonymous".to_string()
+    } else {
+        raw_user
+    };
+    let text = match kind {
+        "follow" => format!("FOLLOW: {user}"),
+        "sub" => format!("SUB: {user}"),
+        "gift_sub" => {
+            let count = field("count");
+            if count.is_empty() {
+                format!("GIFT: {user}")
+            } else {
+                format!("GIFT x{count}: {user}")
+            }
+        }
+        "cheer" => {
+            let amount = field("amount");
+            if amount.is_empty() {
+                format!("CHEER: {user}")
+            } else {
+                format!("CHEER x{amount}: {user}")
+            }
+        }
+        "donation" | "donation_long" => {
+            let amount = field("amount");
+            if amount.is_empty() {
+                format!("DONATE: {user}")
+            } else {
+                format!("DONATE {amount}: {user}")
+            }
+        }
+        "raid" => {
+            let viewers = field("viewers");
+            if viewers.is_empty() {
+                format!("RAID: {user}")
+            } else {
+                format!("RAID x{viewers}: {user}")
+            }
+        }
+        "reward" => format!("REWARD: {user}"),
+        "hype_train" => "HYPE TRAIN".to_string(),
+        "boosty_sub" | "boosty_resub" => format!("BOOSTY: {user}"),
+        "wheel_winner" | "slot_result" => format!("WIN: {user}"),
+        "ai" => format!("AI: {user}"),
+        _ => return None,
+    };
+    Some(text)
+}
+
+/// Размеры матрицы из ответа `/json/info`; у обычной ленты их нет.
+pub fn matrix_dims_from_info(info: &Value) -> Option<(u32, u32)> {
+    let width = info
+        .pointer("/leds/matrix/w")
+        .and_then(Value::as_u64)
+        .filter(|value| *value > 0)?;
+    let height = info
+        .pointer("/leds/matrix/h")
+        .and_then(Value::as_u64)
+        .filter(|value| *value > 0)?;
+    Some((width as u32, height as u32))
+}
+
+/// Пиксельный шрифт 3×5 для цифр: перелистывание разрядов рисует кадры
+/// напрямую по DDP, не завязываясь на пиксельные шрифты прошивки.
+pub fn glyph_3x5(ch: char) -> [[bool; 3]; 5] {
+    match ch {
+        '0' => [
+            [true, true, true],
+            [true, false, true],
+            [true, false, true],
+            [true, false, true],
+            [true, true, true],
+        ],
+        '1' => [
+            [false, true, false],
+            [true, true, false],
+            [false, true, false],
+            [false, true, false],
+            [true, true, true],
+        ],
+        '2' => [
+            [true, true, true],
+            [false, false, true],
+            [true, true, true],
+            [true, false, false],
+            [true, true, true],
+        ],
+        '3' => [
+            [true, true, true],
+            [false, false, true],
+            [true, true, true],
+            [false, false, true],
+            [true, true, true],
+        ],
+        '4' => [
+            [true, false, true],
+            [true, false, true],
+            [true, true, true],
+            [false, false, true],
+            [false, false, true],
+        ],
+        '5' => [
+            [true, true, true],
+            [true, false, false],
+            [true, true, true],
+            [false, false, true],
+            [true, true, true],
+        ],
+        '6' => [
+            [true, true, true],
+            [true, false, false],
+            [true, true, true],
+            [true, false, true],
+            [true, true, true],
+        ],
+        '7' => [
+            [true, true, true],
+            [false, false, true],
+            [false, true, false],
+            [false, true, false],
+            [false, true, false],
+        ],
+        '8' => [
+            [true, true, true],
+            [true, false, true],
+            [true, true, true],
+            [true, false, true],
+            [true, true, true],
+        ],
+        '9' => [
+            [true, true, true],
+            [true, false, true],
+            [true, true, true],
+            [false, false, true],
+            [true, true, true],
+        ],
+        _ => [[false; 3]; 5],
+    }
+}
+
+/// Выровнять два числа по правому краю, чтобы разряды шли друг под другом.
+pub fn align_digits(previous: u64, current: u64) -> (String, String) {
+    let left = previous.to_string();
+    let right = current.to_string();
+    let len = left.len().max(right.len());
+    (format!("{left:>len$}"), format!("{right:>len$}"))
+}
+
+fn put_pixel(
+    buffer: &mut [u8],
+    width: u32,
+    height: u32,
+    x: i32,
+    y: i32,
+    color: [u8; 3],
+    serpentine: bool,
+) {
+    if width == 0 || height == 0 || x < 0 || y < 0 {
+        return;
+    }
+    let (x, y) = (x as u32, y as u32);
+    if x >= width || y >= height {
+        return;
+    }
+    // В змейке нечётные строки идут справа налево — как на лентах WS2812B.
+    let column = if serpentine && y % 2 == 1 {
+        width - 1 - x
+    } else {
+        x
+    };
+    let index = ((y * width + column) * 3) as usize;
+    if index + 3 <= buffer.len() {
+        buffer[index..index + 3].copy_from_slice(&color);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_glyph(
+    buffer: &mut [u8],
+    width: u32,
+    height: u32,
+    x: i32,
+    y: i32,
+    ch: char,
+    color: [u8; 3],
+    serpentine: bool,
+    clip_top: i32,
+    clip_bottom: i32,
+) {
+    let glyph = glyph_3x5(ch);
+    for (row, bits) in glyph.iter().enumerate() {
+        let py = y + row as i32;
+        if py < clip_top || py >= clip_bottom {
+            continue;
+        }
+        for (column, on) in bits.iter().enumerate() {
+            if *on {
+                put_pixel(
+                    buffer,
+                    width,
+                    height,
+                    x + column as i32,
+                    py,
+                    color,
+                    serpentine,
+                );
+            }
+        }
+    }
+}
+
+/// Кадр из строки цифр (пробелы и неизвестные символы — пустые клетки).
+pub fn render_digits(
+    width: u32,
+    height: u32,
+    text: &str,
+    color: [u8; 3],
+    serpentine: bool,
+) -> Vec<u8> {
+    let mut buffer = vec![0u8; (width * height * 3) as usize];
+    let chars: Vec<char> = text.chars().collect();
+    if chars.is_empty() || width == 0 || height == 0 {
+        return buffer;
+    }
+    let text_width = chars.len() as i32 * 4 - 1;
+    let start_x = (width as i32 - text_width) / 2;
+    let glyph_y = (height as i32 - 5) / 2;
+    for (index, ch) in chars.iter().enumerate() {
+        draw_glyph(
+            &mut buffer,
+            width,
+            height,
+            start_x + index as i32 * 4,
+            glyph_y,
+            *ch,
+            color,
+            serpentine,
+            0,
+            height as i32,
+        );
+    }
+    buffer
+}
+
+fn pad_left(text: &str, len: usize) -> Vec<char> {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() >= len {
+        return chars;
+    }
+    let mut padded = vec![' '; len - chars.len()];
+    padded.extend(chars);
+    padded
+}
+
+/// Кадр перелистывания: изменившиеся разряды уезжают вверх, новые въезжают
+/// снизу в пределах своей клетки; на `progress = 0` кадр равен старому числу,
+/// на `progress = 1` — новому.
+pub fn render_rolling_frame(
+    width: u32,
+    height: u32,
+    previous: &str,
+    current: &str,
+    progress: f32,
+    color: [u8; 3],
+    serpentine: bool,
+) -> Vec<u8> {
+    let progress = progress.clamp(0.0, 1.0);
+    let len = previous.chars().count().max(current.chars().count());
+    let prior = pad_left(previous, len);
+    let next = pad_left(current, len);
+    let mut buffer = vec![0u8; (width * height * 3) as usize];
+    if len == 0 || width == 0 || height == 0 {
+        return buffer;
+    }
+    let text_width = len as i32 * 4 - 1;
+    let start_x = (width as i32 - text_width) / 2;
+    let glyph_y = (height as i32 - 5) / 2;
+    let clip_top = (glyph_y - 1).max(0);
+    let clip_bottom = (glyph_y + 6).min(height as i32);
+    let roll = (progress * 6.0).round() as i32;
+    for index in 0..len {
+        let x = start_x + index as i32 * 4;
+        if prior[index] == next[index] {
+            draw_glyph(
+                &mut buffer,
+                width,
+                height,
+                x,
+                glyph_y,
+                prior[index],
+                color,
+                serpentine,
+                clip_top,
+                clip_bottom,
+            );
+        } else {
+            draw_glyph(
+                &mut buffer,
+                width,
+                height,
+                x,
+                glyph_y - roll,
+                prior[index],
+                color,
+                serpentine,
+                clip_top,
+                clip_bottom,
+            );
+            draw_glyph(
+                &mut buffer,
+                width,
+                height,
+                x,
+                glyph_y + 6 - roll,
+                next[index],
+                color,
+                serpentine,
+                clip_top,
+                clip_bottom,
+            );
+        }
+    }
+    buffer
+}
+
+/// Заголовок DDP: 10 байт (`0x41` — version 1 + push, `0x01` — RGB 8 бит,
+/// id, тип данных, смещение 4 байта, длина 2 байта) и RGB-буфер строки матрицы.
+pub fn ddp_packet(width: u32, height: u32, pixels: &[u8]) -> Vec<u8> {
+    let expected = (width as usize * height as usize * 3).min(pixels.len());
+    let mut packet = Vec::with_capacity(10 + expected);
+    packet.extend_from_slice(&[0x41, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00]);
+    packet.extend_from_slice(&(expected as u16).to_be_bytes());
+    packet.extend_from_slice(&pixels[..expected]);
+    packet
+}
+
+/// Хост устройства из его HTTP-адреса — DDP шлётся на него же на порт 4048.
+pub fn ddp_host(base: &str) -> Option<String> {
+    let without_scheme = base.split("://").nth(1).unwrap_or(base);
+    let host = without_scheme.split('/').next()?.split(':').next()?.trim();
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_string())
+    }
+}
+
 fn http_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
@@ -547,28 +981,80 @@ pub type StatusFn = Arc<dyn Fn(&str, &str) + Send + Sync>;
 /// размеры матрицы (или пустые поля, если устройство не опрошено).
 pub type DeviceFn = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
-/// Устройство, которое OSE забрал под управление: адрес, исходное состояние
-/// пользователя и то, каким устройство должно быть в покое между вспышками.
-struct Ownership {
-    base: String,
-    /// Состояние `/json/state` до того, как OSE к нему прикоснулся.
-    state: Value,
-    /// Ручное вкл/выкл: `true` — в покое показываем исходный вид пользователя,
-    /// `false` — гасим устройство.
-    rest_on: bool,
-}
-
 /// Что слать устройству в покое между вспышками: погашено или исходный вид
-/// пользователя, если его включили руками с пульта или панели.
-pub fn idle_payload(state: &Value, rest_on: bool) -> Value {
+/// пользователя, если его включили руками с пульта или панели. Без исходного
+/// состояния включённый вручную покой просто светит белым.
+pub fn idle_payload(state: Option<&Value>, rest_on: bool) -> Value {
     if !rest_on {
         return json!({ "on": false });
     }
+    let Some(state) = state else {
+        return json!({ "on": true });
+    };
     let mut payload = restore_payload(state);
     if let Value::Object(map) = &mut payload {
         map.insert("on".to_string(), Value::Bool(true));
     }
     payload
+}
+
+/// Состояние одного устройства под управлением OSE. Работник ведёт их по
+/// адресу `base`, чтобы лента и матрица (и смена адреса) не затирали друг друга.
+struct DeviceState {
+    /// Исходное состояние `/json/state` до того, как OSE к устройству прикоснулся.
+    baseline: Option<Value>,
+    /// Когда вернуть устройство в покой после вспышки или бегущей строки.
+    restore_at: Option<tokio::time::Instant>,
+    /// Готовый кадр покоя матрицы (экран счётчика фолловеров).
+    idle_state: Option<Value>,
+    /// Показывать `idle_state` в покое вместо выключения/исходного вида.
+    idle_mode: bool,
+    /// Ручное вкл/выкл: `true` — в покое показываем исходный вид пользователя.
+    rest_on: bool,
+    /// Размеры матрицы из `/json/info`; без них анимация и DDP не идут.
+    matrix: Option<(u32, u32)>,
+    /// Последнее известное число фолловеров для перелистывания разрядов.
+    followers: Option<u64>,
+    /// Раскладка змейкой у 2D-матриц WS2812B.
+    serpentine: bool,
+}
+
+impl Default for DeviceState {
+    fn default() -> Self {
+        Self {
+            baseline: None,
+            restore_at: None,
+            idle_state: None,
+            idle_mode: false,
+            rest_on: false,
+            matrix: None,
+            followers: None,
+            serpentine: true,
+        }
+    }
+}
+
+/// Обновление числа фолловеров на матрице: пересчитать экран покоя и, если
+/// число выросло, перелистнуть изменившиеся разряды.
+pub struct MatrixFollowersRequest {
+    pub base: String,
+    pub count: u64,
+    pub color: [u8; 3],
+    pub brightness: u8,
+    pub serpentine: bool,
+    /// Включён ли экран счётчика (`matrixIdleMode == "followers"`).
+    pub idle_mode: bool,
+}
+
+/// Бегущая строка события на матрице (тот же эффект Scrolling Text, что и у
+/// экрана покоя).
+pub struct MatrixTextRequest {
+    pub base: String,
+    pub text: String,
+    pub color: [u8; 3],
+    pub brightness: u8,
+    pub speed: u8,
+    pub duration_ms: u64,
 }
 
 /// Задача работнику: вспышка, ручное вкл/выкл, проверка связи или возврат
@@ -586,6 +1072,8 @@ enum WledTask {
     Release {
         done: Option<std::sync::mpsc::Sender<()>>,
     },
+    MatrixFollowers(MatrixFollowersRequest),
+    MatrixText(MatrixTextRequest),
 }
 
 /// Работник вспышек: одна очередь на все события.
@@ -598,56 +1086,65 @@ impl WledHandle {
     pub fn spawn(spawn: SpawnFn, status: StatusFn, device: DeviceFn) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<WledTask>();
         (spawn)(Box::pin(async move {
-            let mut owner: Option<Ownership> = None;
-            let mut restore_at: Option<tokio::time::Instant> = None;
+            let mut devices: HashMap<String, DeviceState> = HashMap::new();
 
             loop {
-                let deadline = restore_at
+                let next_restore = devices
+                    .values()
+                    .filter_map(|device| device.restore_at)
+                    .min();
+                let deadline = next_restore
                     .unwrap_or_else(|| tokio::time::Instant::now() + Duration::from_secs(3600));
                 tokio::select! {
                     command = rx.recv() => {
                         let Some(command) = command else {
-                            release_owner(&mut owner).await;
+                            for base in devices.keys().cloned().collect::<Vec<_>>() {
+                                release_device(&mut devices, &base).await;
+                            }
                             break;
                         };
                         match command {
                             WledTask::Flash(request) => {
-                                let result = match take_ownership(&mut owner, &request.base).await {
+                                let base = request.base.clone();
+                                let result = match ensure_baseline(&mut devices, &base).await {
                                     Ok(()) => apply_flash(&request).await,
                                     Err(error) => Err(error),
                                 };
                                 let ok = result.is_ok();
-                                status(&request.base, if ok { "connected" } else { "error" });
+                                status(&base, if ok { "connected" } else { "error" });
                                 if let Some(reply) = request.reply {
                                     let _ = reply.send(result);
                                 }
-                                if ok {
-                                    restore_at = Some(
-                                        tokio::time::Instant::now()
-                                            + Duration::from_millis(request.duration_ms),
-                                    );
-                                } else if let Some(ownership) = owner.as_ref() {
-                                    // Устройство всё равно под управлением OSE —
-                                    // неудачная вспышка не повод оставлять чужой вид.
-                                    let _ = post_state(
-                                        &ownership.base,
-                                        &idle_payload(&ownership.state, ownership.rest_on),
-                                    )
-                                    .await;
+                                if let Some(device) = devices.get_mut(&base) {
+                                    if ok {
+                                        device.restore_at = Some(
+                                            tokio::time::Instant::now()
+                                                + Duration::from_millis(request.duration_ms),
+                                        );
+                                    } else if device.baseline.is_some() {
+                                        // Устройство всё равно под управлением OSE —
+                                        // неудачная вспышка не повод оставлять чужой вид.
+                                        device.restore_at = None;
+                                        apply_idle(&base, device).await;
+                                    }
                                 }
                             }
                             WledTask::Power { base, on, reply } => {
                                 // Ручное вкл/выкл — это состояние покоя: после
                                 // вспышки возвращаемся к нему, а не к выключенному.
-                                restore_at = None;
-                                let result = match owner.as_mut() {
-                                    Some(ownership) if ownership.base == base => {
-                                        ownership.rest_on = on;
-                                        post_state(
-                                            &base,
-                                            &idle_payload(&ownership.state, ownership.rest_on),
-                                        )
-                                        .await
+                                let result = match devices.get_mut(&base) {
+                                    Some(device) if device.baseline.is_some() => {
+                                        device.restore_at = None;
+                                        device.rest_on = on;
+                                        let payload = if on && device.idle_mode {
+                                            match device.idle_state.clone() {
+                                                Some(idle) => idle,
+                                                None => idle_payload(device.baseline.as_ref(), on),
+                                            }
+                                        } else {
+                                            idle_payload(device.baseline.as_ref(), on)
+                                        };
+                                        post_state(&base, &payload).await
                                     }
                                     _ => set_power(&base, on).await,
                                 };
@@ -661,20 +1158,16 @@ impl WledHandle {
                                 match fetch_info(&base).await {
                                     Ok(info) => {
                                         device(&base, device_info_from_info(&info));
+                                        let dims = matrix_dims_from_info(&info);
                                         // Успешная проверка — повод забрать устройство:
                                         // запоминаем исходное состояние и гасим ленту
                                         // до первой вспышки.
-                                        if take_ownership(&mut owner, &base).await.is_ok() {
-                                            if let Some(ownership) = owner.as_ref() {
-                                                let _ = post_state(
-                                                    &base,
-                                                    &idle_payload(
-                                                        &ownership.state,
-                                                        ownership.rest_on,
-                                                    ),
-                                                )
-                                                .await;
+                                        if ensure_baseline(&mut devices, &base).await.is_ok() {
+                                            let entry = devices.entry(base.clone()).or_default();
+                                            if let Some((w, h)) = dims {
+                                                entry.matrix = Some((w, h));
                                             }
+                                            apply_idle(&base, entry).await;
                                         }
                                         status(&base, "connected");
                                     }
@@ -682,23 +1175,110 @@ impl WledHandle {
                                 }
                             }
                             WledTask::Release { done } => {
-                                restore_at = None;
-                                release_owner(&mut owner).await;
+                                for base in devices.keys().cloned().collect::<Vec<_>>() {
+                                    release_device(&mut devices, &base).await;
+                                }
                                 if let Some(done) = done {
                                     let _ = done.send(());
                                 }
                             }
+                            WledTask::MatrixFollowers(request) => {
+                                let base = request.base.clone();
+                                let _ = ensure_baseline(&mut devices, &base).await;
+                                let device = devices.entry(base.clone()).or_default();
+                                device.serpentine = request.serpentine;
+                                let was_idle = device.idle_mode;
+                                device.idle_mode = request.idle_mode;
+                                let active = device.restore_at.is_some();
+                                if !request.idle_mode {
+                                    let had_idle = device.idle_state.take().is_some();
+                                    device.followers = None;
+                                    // Экран выключали — возвращаем обычный покой;
+                                    // повторный запрос без экрана ничего не шлёт.
+                                    if !active && (was_idle || had_idle) {
+                                        apply_idle(&base, device).await;
+                                    }
+                                } else {
+                                    let previous = device.followers;
+                                    device.followers = Some(request.count);
+                                    let idle = matrix_text_payload(
+                                        &request.count.to_string(),
+                                        request.color,
+                                        request.brightness,
+                                        0,
+                                    );
+                                    device.idle_state = Some(idle.clone());
+                                    if active {
+                                        // Во время бегущей строки события не мешаем:
+                                        // новое число встанет на матрицу сразу после неё.
+                                    } else if let Some((width, height)) = device
+                                        .matrix
+                                        .filter(|(w, h)| *w > 0 && *h > 0)
+                                    {
+                                        let should_roll = previous
+                                            .map(|prev| prev < request.count)
+                                            .unwrap_or(false);
+                                        if should_roll {
+                                            let (from, to) = align_digits(
+                                                previous.unwrap_or(request.count),
+                                                request.count,
+                                            );
+                                            play_roll_animation(
+                                                &base,
+                                                width,
+                                                height,
+                                                &from,
+                                                &to,
+                                                request.color,
+                                                request.serpentine,
+                                            )
+                                            .await;
+                                            let _ = post_state(&base, &json!({ "live": false })).await;
+                                            let _ = post_state(&base, &idle).await;
+                                        } else {
+                                            let _ = post_state(&base, &idle).await;
+                                        }
+                                    } else {
+                                        let _ = post_state(&base, &idle).await;
+                                    }
+                                }
+                            }
+                            WledTask::MatrixText(request) => {
+                                let base = request.base.clone();
+                                let _ = ensure_baseline(&mut devices, &base).await;
+                                let payload = matrix_text_payload(
+                                    &request.text,
+                                    request.color,
+                                    request.brightness,
+                                    request.speed,
+                                );
+                                let result = post_state(&base, &payload).await;
+                                status(&base, if result.is_ok() { "connected" } else { "error" });
+                                if result.is_ok() {
+                                    let device = devices.entry(base).or_default();
+                                    device.restore_at = Some(
+                                        tokio::time::Instant::now()
+                                            + Duration::from_millis(request.duration_ms),
+                                    );
+                                }
+                            }
                         }
                     }
-                    _ = tokio::time::sleep_until(deadline), if restore_at.is_some() => {
-                        if let Some(ownership) = owner.as_ref() {
-                            let _ = post_state(
-                                &ownership.base,
-                                &idle_payload(&ownership.state, ownership.rest_on),
-                            )
-                            .await;
+                    _ = tokio::time::sleep_until(deadline), if next_restore.is_some() => {
+                        let now = tokio::time::Instant::now();
+                        let due: Vec<String> = devices
+                            .iter()
+                            .filter(|(_, device)| {
+                                device.restore_at.map(|at| at <= now).unwrap_or(false)
+                            })
+                            .map(|(base, _)| base.clone())
+                            .collect();
+                        for base in due {
+                            if let Some(device) = devices.get_mut(&base) {
+                                device.restore_at = None;
+                                apply_idle(&base, device).await;
+                            }
                         }
-                        restore_at = None;
                     }
                 }
             }
@@ -729,33 +1309,86 @@ impl WledHandle {
     pub fn release(&self, done: Option<std::sync::mpsc::Sender<()>>) {
         let _ = self.tx.send(WledTask::Release { done });
     }
+
+    /// Обновить число фолловеров на матрице.
+    pub fn update_matrix_followers(&self, request: MatrixFollowersRequest) {
+        let _ = self.tx.send(WledTask::MatrixFollowers(request));
+    }
+
+    /// Показать бегущую строку события на матрице.
+    pub fn matrix_event(&self, request: MatrixTextRequest) {
+        let _ = self.tx.send(WledTask::MatrixText(request));
+    }
 }
 
-/// Забрать устройство: чужое сначала освободить, у нового запомнить исходное
-/// состояние. Повторный вызов для того же адреса ничего не меняет — иначе
-/// исходным стало бы уже погашенное OSE состояние.
-async fn take_ownership(owner: &mut Option<Ownership>, base: &str) -> Result<(), String> {
-    if owner
-        .as_ref()
-        .map(|ownership| ownership.base == base)
+/// Забрать устройство: запомнить исходное состояние, если ещё не запоминали.
+async fn ensure_baseline(
+    devices: &mut HashMap<String, DeviceState>,
+    base: &str,
+) -> Result<(), String> {
+    if devices
+        .get(base)
+        .map(|device| device.baseline.is_some())
         .unwrap_or(false)
     {
         return Ok(());
     }
-    release_owner(owner).await;
     let state = fetch_state(base).await?;
-    *owner = Some(Ownership {
-        base: base.to_string(),
-        state,
-        rest_on: false,
-    });
+    devices.entry(base.to_string()).or_default().baseline = Some(state);
     Ok(())
 }
 
 /// Вернуть исходное состояние и забыть устройство.
-async fn release_owner(owner: &mut Option<Ownership>) {
-    if let Some(ownership) = owner.take() {
-        let _ = post_state(&ownership.base, &restore_payload(&ownership.state)).await;
+async fn release_device(devices: &mut HashMap<String, DeviceState>, base: &str) {
+    if let Some(device) = devices.remove(base) {
+        if let Some(state) = device.baseline {
+            let _ = post_state(base, &restore_payload(&state)).await;
+        }
+    }
+}
+
+/// Вернуть устройство в покой: экран счётчика, исходный вид или погасить.
+async fn apply_idle(base: &str, device: &mut DeviceState) {
+    if device.idle_mode {
+        if let Some(idle) = device.idle_state.clone() {
+            let _ = post_state(base, &idle).await;
+            return;
+        }
+    }
+    let payload = idle_payload(device.baseline.as_ref(), device.rest_on);
+    let _ = post_state(base, &payload).await;
+}
+
+/// Плавное (ease-out) вертикальное перелистывание изменившихся разрядов
+/// по UDP: 24 кадра по 33 мс, затем пакет `live:false` шлёт вызывающий.
+async fn play_roll_animation(
+    base: &str,
+    width: u32,
+    height: u32,
+    previous: &str,
+    current: &str,
+    color: [u8; 3],
+    serpentine: bool,
+) {
+    let Some(host) = ddp_host(base) else {
+        return;
+    };
+    let Ok(socket) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else {
+        return;
+    };
+    let _ = post_state(base, &json!({ "on": true })).await;
+    for frame in 0..ROLL_FRAMES {
+        let t = if ROLL_FRAMES > 1 {
+            frame as f32 / (ROLL_FRAMES - 1) as f32
+        } else {
+            1.0
+        };
+        let eased = 1.0 - (1.0 - t).powi(3);
+        let pixels =
+            render_rolling_frame(width, height, previous, current, eased, color, serpentine);
+        let packet = ddp_packet(width, height, &pixels);
+        let _ = socket.send_to(&packet, (host.as_str(), DDP_PORT)).await;
+        tokio::time::sleep(Duration::from_millis(ROLL_FRAME_MS)).await;
     }
 }
 
@@ -904,16 +1537,169 @@ mod tests {
             "bri": 150,
             "seg": [{ "id": 0, "col": [[10, 20, 30], [0, 0, 0], [0, 0, 0]], "fx": 2 }],
         });
-        assert_eq!(idle_payload(&user_state, false), json!({ "on": false }));
+        assert_eq!(
+            idle_payload(Some(&user_state), false),
+            json!({ "on": false })
+        );
 
-        let on = idle_payload(&user_state, true);
+        let on = idle_payload(Some(&user_state), true);
         assert_eq!(on["on"], json!(true));
         assert_eq!(on["bri"], json!(150));
         assert_eq!(on["seg"][0]["fx"], json!(2));
 
         let user_on = json!({ "on": true, "bri": 90, "seg": [{ "id": 0, "fx": 5 }] });
-        assert_eq!(idle_payload(&user_on, false), json!({ "on": false }));
-        assert_eq!(idle_payload(&user_on, true)["on"], json!(true));
+        assert_eq!(idle_payload(Some(&user_on), false), json!({ "on": false }));
+        assert_eq!(idle_payload(Some(&user_on), true)["on"], json!(true));
+        assert_eq!(idle_payload(None, true), json!({ "on": true }));
+    }
+
+    #[test]
+    fn matrix_text_payload_uses_scrolling_text_and_speed_zero_freezes_it() {
+        let payload = matrix_text_payload("42", [145, 70, 255], 80, 0);
+        assert_eq!(payload["on"], json!(true));
+        assert_eq!(payload["bri"], json!(204));
+        assert_eq!(payload["seg"][0]["fx"], json!(MATRIX_TEXT_EFFECT));
+        assert_eq!(payload["seg"][0]["fx"], json!(122));
+        assert_eq!(payload["seg"][0]["sx"], json!(0));
+        assert_eq!(payload["seg"][0]["n"], json!("42"));
+        assert_eq!(payload["seg"][0]["col"][0], json!([145, 70, 255]));
+
+        let scrolling = matrix_text_payload("FOLLOW: \u{7f}nova", [255, 0, 0], 50, 200);
+        assert_eq!(scrolling["seg"][0]["sx"], json!(200));
+        assert_eq!(scrolling["seg"][0]["n"], json!("FOLLOW:  nova"));
+    }
+
+    #[test]
+    fn matrix_event_text_formats_known_alerts() {
+        assert_eq!(
+            matrix_event_text(&json!({ "kind": "follow", "user": "nova" })).as_deref(),
+            Some("FOLLOW: nova")
+        );
+        assert_eq!(
+            matrix_event_text(&json!({ "kind": "sub", "user": "loyal" })).as_deref(),
+            Some("SUB: loyal")
+        );
+        assert_eq!(
+            matrix_event_text(&json!({ "kind": "donation", "user": "vasya", "amount": 500 }))
+                .as_deref(),
+            Some("DONATE 500: vasya")
+        );
+        assert_eq!(
+            matrix_event_text(&json!({ "kind": "raid", "user": "art", "viewers": 42 })).as_deref(),
+            Some("RAID x42: art")
+        );
+        assert_eq!(
+            matrix_event_text(&json!({ "kind": "gift_sub", "user": "fan", "count": 5 })).as_deref(),
+            Some("GIFT x5: fan")
+        );
+        assert_eq!(
+            matrix_event_text(&json!({ "kind": "cheer", "user": "fan", "amount": 250 })).as_deref(),
+            Some("CHEER x250: fan")
+        );
+        assert_eq!(
+            matrix_event_text(&json!({ "kind": "reward", "user": "bob" })).as_deref(),
+            Some("REWARD: bob")
+        );
+        assert_eq!(matrix_event_text(&json!({ "kind": "unknown" })), None);
+    }
+
+    #[test]
+    fn digits_are_drawn_with_serpentine_and_straight_layouts() {
+        let glyph = glyph_3x5('0');
+        assert!(glyph[0].iter().all(|dot| *dot));
+        assert_eq!(glyph[1], [true, false, true]);
+        assert!(glyph_3x5(' ').iter().flatten().all(|dot| !*dot));
+
+        let width = 10u32;
+        let height = 5u32;
+        let color = [10, 20, 30];
+        let straight = render_digits(width, height, "1", color, false);
+        let serpentine = render_digits(width, height, "1", color, true);
+        assert_eq!(straight.len(), (width * height * 3) as usize);
+        // Одна цифра 3×5 в матрице 10×5 шириной 10: клетка 4 px, центр — x=3..5.
+        let lit = |buffer: &[u8], x: u32, y: u32| -> [u8; 3] {
+            let index = ((y * width + x) * 3) as usize;
+            [buffer[index], buffer[index + 1], buffer[index + 2]]
+        };
+        // Строка 0 у «1» — центр клетки, x = 3 + 1 = 4.
+        assert_eq!(lit(&straight, 4, 0), color);
+        assert_eq!(lit(&straight, 0, 0), [0, 0, 0]);
+        // В змейке та же точка на нечётной строке 1 сидит с обратной стороны:
+        // x = 4 → столбец 10 - 1 - 4 = 5.
+        assert_eq!(lit(&serpentine, 5, 1), color);
+        assert_eq!(lit(&straight, 4, 1), color);
+        assert_eq!(lit(&serpentine, 4, 1), [0, 0, 0]);
+    }
+
+    #[test]
+    fn rolling_frame_starts_at_previous_and_ends_at_current() {
+        let width = 12u32;
+        let height = 7u32;
+        let color = [255, 255, 255];
+        let (from, to) = align_digits(9, 10);
+        assert_eq!(from, " 9");
+        assert_eq!(to, "10");
+
+        let start = render_rolling_frame(width, height, &from, &to, 0.0, color, true);
+        assert_eq!(start, render_digits(width, height, &from, color, true));
+        let end = render_rolling_frame(width, height, &from, &to, 1.0, color, true);
+        assert_eq!(end, render_digits(width, height, &to, color, true));
+
+        let middle = render_rolling_frame(width, height, &from, &to, 0.5, color, true);
+        assert_eq!(middle.len(), start.len());
+        assert_ne!(middle, start);
+        assert_ne!(middle, end);
+    }
+
+    #[test]
+    fn ddp_packet_has_header_and_rgb_payload() {
+        let pixels = vec![1u8, 2, 3, 4, 5, 6];
+        let packet = ddp_packet(2, 1, &pixels);
+        assert_eq!(packet.len(), 10 + 6);
+        assert_eq!(&packet[..4], &[0x41, 0x01, 0x00, 0x01]);
+        assert_eq!(&packet[4..8], &[0, 0, 0, 0]);
+        assert_eq!(&packet[8..10], &[0x00, 0x06]);
+        assert_eq!(&packet[10..], &pixels[..]);
+
+        assert_eq!(
+            ddp_host("http://192.168.1.51"),
+            Some("192.168.1.51".to_string())
+        );
+        assert_eq!(
+            ddp_host("http://wled.local:8080"),
+            Some("wled.local".to_string())
+        );
+        assert_eq!(ddp_host("192.168.1.51"), Some("192.168.1.51".to_string()));
+    }
+
+    #[test]
+    fn matrix_settings_have_defaults_and_are_parsed() {
+        let defaults = WledConfig::from_json(&json!({}));
+        assert_eq!(defaults.matrix_idle_mode, "off");
+        assert_eq!(defaults.matrix_idle_color, DEFAULT_MATRIX_IDLE_COLOR);
+        assert!(defaults.matrix_serpentine);
+        assert!(defaults.matrix_event_text);
+
+        let custom = WledConfig::from_json(&json!({
+            "matrixIdleMode": "followers",
+            "matrixIdleColor": " #FF00AA ",
+            "matrixSerpentine": false,
+            "matrixEventText": false,
+        }));
+        assert_eq!(custom.matrix_idle_mode, "followers");
+        assert_eq!(custom.matrix_idle_color, "#ff00aa");
+        assert!(!custom.matrix_serpentine);
+        assert!(!custom.matrix_event_text);
+
+        let bad = WledConfig::from_json(&json!({
+            "matrixIdleMode": "nonsense",
+            "matrixIdleColor": "zzz",
+        }));
+        assert_eq!(bad.matrix_idle_mode, "off");
+        assert_eq!(bad.matrix_idle_color, DEFAULT_MATRIX_IDLE_COLOR);
+
+        let roundtrip = WledConfig::from_json(&custom.to_json());
+        assert_eq!(roundtrip, custom);
     }
 
     #[test]

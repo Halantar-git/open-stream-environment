@@ -1623,6 +1623,23 @@ impl Diagnostics {
         if let Some(base) = matrix {
             self.wled_matrix.probe(base);
         }
+        self.sync_wled_matrix_idle(&config);
+    }
+
+    /// Передать матрице текущее число фолловеров: при включённом экране
+    /// счётчика она покажет его в покое, а при выключенном — вернётся к
+    /// обычному покою.
+    fn sync_wled_matrix_idle(&self, config: &WledConfig) {
+        let count = self
+            .runtime
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .follower_count()
+            .filter(|value| *value >= 0.0)
+            .map(|value| value.round() as u64);
+        if let Some(request) = wled_matrix_followers_request(config, count) {
+            self.wled_matrix.update_matrix_followers(request);
+        }
     }
 
     /// Освободить устройство, если его адрес сменился или пропал: работник
@@ -3666,7 +3683,8 @@ fn flash_wled_for_event(
 
 /// Вспышка на алерт шины. Если награда заведена командой WLED, общий цвет
 /// награды не шлём: свой эффект придёт следующим событием, и лишняя вспышка
-/// перед ним была бы миганием.
+/// перед ним была бы миганием. На матрице с включённым текстом события
+/// вместо цветовой вспышки идёт бегущая строка.
 fn flash_wled_for_alert(
     alert: &Value,
     config: &Arc<Mutex<ConfigFile>>,
@@ -3676,22 +3694,102 @@ fn flash_wled_for_alert(
     let Some(kind) = alert.get("kind").and_then(Value::as_str) else {
         return;
     };
+    let parsed = {
+        let config = config.lock().unwrap_or_else(|error| error.into_inner());
+        WledConfig::from_json(config.get("wled").unwrap_or(&Value::Null))
+    };
+    if !parsed.enabled {
+        return;
+    }
     if kind == "reward" {
         let title = alert
             .get("rewardTitle")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let has_command = {
-            let config = config.lock().unwrap_or_else(|error| error.into_inner());
-            let parsed = WledConfig::from_json(config.get("wled").unwrap_or(&Value::Null));
-            parsed.enabled
-                && crate::integrations::wled::match_command(&parsed.commands, "", title).is_some()
-        };
-        if has_command {
+        if wled::match_command(&parsed.commands, "", title).is_some() {
             return;
         }
     }
-    flash_wled_for_event(kind, config, strip, matrix);
+    let color = wled::color_for_kind(kind);
+    if parsed.matrix_event_text {
+        if let (Some(matrix_base), Some(text)) = (
+            wled::base_url(&parsed.matrix_host),
+            wled::matrix_event_text(alert),
+        ) {
+            if let Some(strip_base) = wled::base_url(&parsed.host) {
+                strip.flash(FlashRequest {
+                    base: strip_base,
+                    color,
+                    brightness: parsed.brightness,
+                    effect: parsed.effect,
+                    speed: parsed.speed,
+                    intensity: parsed.intensity,
+                    duration_ms: parsed.duration_ms,
+                    reply: None,
+                });
+            }
+            matrix.matrix_event(wled::MatrixTextRequest {
+                base: matrix_base,
+                text,
+                color,
+                brightness: parsed.brightness,
+                speed: parsed.speed,
+                duration_ms: parsed.duration_ms,
+            });
+            return;
+        }
+    }
+    let style = wled_style_for_kind(&parsed, color);
+    send_wled_flash(&parsed, strip, matrix, &style);
+}
+
+/// Запрос экрана счётчика на матрицу по текущим настройкам; `None` — матрица
+/// не настроена или число фолловеров пока неизвестно.
+fn wled_matrix_followers_request(
+    parsed: &WledConfig,
+    count: Option<u64>,
+) -> Option<wled::MatrixFollowersRequest> {
+    if !parsed.enabled {
+        return None;
+    }
+    let base = wled::base_url(&parsed.matrix_host)?;
+    let idle_mode = parsed.matrix_idle_mode == "followers";
+    if idle_mode && count.is_none() {
+        return None;
+    }
+    Some(wled::MatrixFollowersRequest {
+        base,
+        count: count.unwrap_or(0),
+        color: wled::color_from_hex(&parsed.matrix_idle_color)
+            .unwrap_or(wled::DEFAULT_MATRIX_IDLE_COLOR_RGB),
+        brightness: parsed.brightness,
+        serpentine: parsed.matrix_serpentine,
+        idle_mode,
+    })
+}
+
+/// Обновить экран счётчика на матрице после изменения счётчиков стрима.
+fn sync_wled_matrix_followers(
+    config: &Arc<Mutex<ConfigFile>>,
+    matrix: &WledHandle,
+    runtime: &Arc<Mutex<Runtime>>,
+) {
+    let parsed = {
+        let config = config.lock().unwrap_or_else(|error| error.into_inner());
+        WledConfig::from_json(config.get("wled").unwrap_or(&Value::Null))
+    };
+    if parsed.matrix_idle_mode != "followers" {
+        return;
+    }
+    let count = runtime
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .follower_count()
+        .filter(|value| *value >= 0.0)
+        .map(|value| value.round() as u64);
+    if let Some(request) = wled_matrix_followers_request(&parsed, count) {
+        matrix.update_matrix_followers(request);
+    }
 }
 
 /// Свой эффект по команде за баллы канала: цвет, яркость, эффект и длительность
@@ -3774,6 +3872,7 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
                 .unwrap_or_else(|error| error.into_inner())
                 .set_stats(&payload);
             broadcast_clients(clients, event_types::STAT_UPDATE, stats);
+            sync_wled_matrix_followers(config, wled_matrix, runtime);
         }
         "stat_delta" => {
             let stats = runtime
@@ -3781,6 +3880,7 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
                 .unwrap_or_else(|error| error.into_inner())
                 .adjust_stats(&payload);
             broadcast_clients(clients, event_types::STAT_UPDATE, stats);
+            sync_wled_matrix_followers(config, wled_matrix, runtime);
         }
         "soundboard_play" => broadcast_clients(clients, event_types::SOUNDBOARD_PLAY, payload),
         "wled_effect_request" => {

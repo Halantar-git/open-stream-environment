@@ -234,6 +234,10 @@ const { EVENT_TYPES } = window.SharedEvents;
   const wledBrightnessValue = document.getElementById("wledBrightnessValue");
   const wledEffectInput = document.getElementById("wledEffect");
   const wledMatrixEffectInput = document.getElementById("wledMatrixEffect");
+  const wledMatrixIdleModeSelect = document.getElementById("wledMatrixIdleMode");
+  const wledMatrixIdleColorInput = document.getElementById("wledMatrixIdleColor");
+  const wledMatrixSerpentineInput = document.getElementById("wledMatrixSerpentine");
+  const wledMatrixEventTextInput = document.getElementById("wledMatrixEventText");
   const wledDurationInput = document.getElementById("wledDuration");
   const wledTestBtn = document.getElementById("wledTestBtn");
   const wledStripOnBtn = document.getElementById("wledStripOnBtn");
@@ -714,6 +718,19 @@ const { EVENT_TYPES } = window.SharedEvents;
       }
       if (wledIntensityInput) {
         wledIntensityInput.value = String(Math.max(0, Math.min(255, Math.round(Number(state.wled.intensity ?? 128)))));
+      }
+      if (wledMatrixIdleModeSelect) {
+        wledMatrixIdleModeSelect.value = state.wled.matrixIdleMode === "followers" ? "followers" : "off";
+      }
+      if (wledMatrixIdleColorInput) {
+        const color = String(state.wled.matrixIdleColor || "");
+        wledMatrixIdleColorInput.value = /^#[0-9a-f]{6}$/i.test(color) ? color : "#9146ff";
+      }
+      if (wledMatrixSerpentineInput) {
+        wledMatrixSerpentineInput.checked = state.wled.matrixSerpentine !== false;
+      }
+      if (wledMatrixEventTextInput) {
+        wledMatrixEventTextInput.checked = state.wled.matrixEventText !== false;
       }
       renderWledDevice();
       renderWledEffects();
@@ -2636,6 +2653,26 @@ const { EVENT_TYPES } = window.SharedEvents;
   if (wledMatrixEffectInput) {
     wledMatrixEffectInput.addEventListener("change", () =>
       sendWledConfig({ matrixEffect: Number(wledMatrixEffectInput.value) || 0 })
+    );
+  }
+  if (wledMatrixIdleModeSelect) {
+    wledMatrixIdleModeSelect.addEventListener("change", () =>
+      sendWledConfig({ matrixIdleMode: wledMatrixIdleModeSelect.value })
+    );
+  }
+  if (wledMatrixIdleColorInput) {
+    wledMatrixIdleColorInput.addEventListener("change", () =>
+      sendWledConfig({ matrixIdleColor: wledMatrixIdleColorInput.value })
+    );
+  }
+  if (wledMatrixSerpentineInput) {
+    wledMatrixSerpentineInput.addEventListener("change", () =>
+      sendWledConfig({ matrixSerpentine: wledMatrixSerpentineInput.checked })
+    );
+  }
+  if (wledMatrixEventTextInput) {
+    wledMatrixEventTextInput.addEventListener("change", () =>
+      sendWledConfig({ matrixEventText: wledMatrixEventTextInput.checked })
     );
   }
   if (wledDurationInput) {

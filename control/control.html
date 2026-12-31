@@ -1101,6 +1101,25 @@
             <label data-i18n="settings.wledMatrixEffect">Эффект матрицы</label>
             <select id="wledMatrixEffect"></select>
           </div>
+          <div class="md-field">
+            <label data-i18n="settings.wledMatrixIdleMode">Экран в покое</label>
+            <select id="wledMatrixIdleMode">
+              <option value="off" data-i18n="settings.wledMatrixIdleOff">Выключен</option>
+              <option value="followers" data-i18n="settings.wledMatrixIdleFollowers">Счётчик фолловеров</option>
+            </select>
+          </div>
+          <div class="md-field">
+            <label data-i18n="settings.wledMatrixIdleColor">Цвет счётчика</label>
+            <input type="color" id="wledMatrixIdleColor" value="#9146ff" />
+          </div>
+          <label class="queue-toggle">
+            <input type="checkbox" id="wledMatrixSerpentine" />
+            <span data-i18n="settings.wledMatrixSerpentine">Раскладка змейкой (WS2812B)</span>
+          </label>
+          <label class="queue-toggle">
+            <input type="checkbox" id="wledMatrixEventText" />
+            <span data-i18n="settings.wledMatrixEventText">Бегущая строка событий на матрице</span>
+          </label>
           <div class="settings__actions">
             <button class="md-button" id="wledMatrixOnBtn" data-i18n="settings.wledMatrixOn">Включить матрицу</button>
             <button class="md-button" id="wledMatrixOffBtn" data-i18n="settings.wledMatrixOff">Выключить матрицу</button>
