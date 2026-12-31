@@ -460,6 +460,7 @@ pub fn flash_payload(
         "bri": bri,
         "transition": 4,
         "seg": [{
+            "id": 0,
             "col": [[color[0], color[1], color[2]], [color[0], color[1], color[2]], [color[0], color[1], color[2]]],
             "fx": effect,
             "pal": 0,
@@ -1115,6 +1116,28 @@ pub struct GoalProgressRequest {
     pub brightness: u8,
 }
 
+/// Состояние `/json/state` до захвата и признак того, что устройство сейчас
+/// смотрят по DDP (нужно снять `live` перед возвратом).
+#[derive(Clone)]
+struct SharedBaseline {
+    state: Value,
+    live: bool,
+}
+
+/// Копия исходных состояний для синхронного возврата при выходе: если рантайм
+/// Tauri уже остановлен, работник не успеет дойти до восстановления.
+type BaselineMap = Arc<std::sync::Mutex<HashMap<String, SharedBaseline>>>;
+
+fn mark_baseline_live(baselines: &BaselineMap, base: &str, live: bool) {
+    if let Some(snapshot) = baselines
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .get_mut(base)
+    {
+        snapshot.live = live;
+    }
+}
+
 /// Задача работнику: вспышка, ручное вкл/выкл, проверка связи или возврат
 /// исходного состояния пользователю.
 enum WledTask {
@@ -1123,6 +1146,10 @@ enum WledTask {
         base: String,
         on: bool,
         reply: Option<oneshot::Sender<Result<(), String>>>,
+        /// Эффект, который показать при ручном включении вместо исходного.
+        effect: Option<u8>,
+        speed: u8,
+        intensity: u8,
     },
     Probe {
         base: String,
@@ -1139,11 +1166,14 @@ enum WledTask {
 #[derive(Clone)]
 pub struct WledHandle {
     tx: mpsc::UnboundedSender<WledTask>,
+    baselines: BaselineMap,
 }
 
 impl WledHandle {
     pub fn spawn(spawn: SpawnFn, status: StatusFn, device: DeviceFn) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<WledTask>();
+        let baselines: BaselineMap = Arc::new(std::sync::Mutex::new(HashMap::new()));
+        let worker_baselines = Arc::clone(&baselines);
         (spawn)(Box::pin(async move {
             let mut devices: HashMap<String, DeviceState> = HashMap::new();
 
@@ -1158,14 +1188,14 @@ impl WledHandle {
                     command = rx.recv() => {
                         let Some(command) = command else {
                             for base in devices.keys().cloned().collect::<Vec<_>>() {
-                                release_device(&mut devices, &base).await;
+                                release_device(&mut devices, &worker_baselines, &base).await;
                             }
                             break;
                         };
                         match command {
                             WledTask::Flash(request) => {
                                 let base = request.base.clone();
-                                let result = match ensure_baseline(&mut devices, &base).await {
+                                let result = match ensure_baseline(&mut devices, &worker_baselines, &base).await {
                                     Ok(()) => apply_flash(&request).await,
                                     Err(error) => Err(error),
                                 };
@@ -1188,9 +1218,18 @@ impl WledHandle {
                                     }
                                 }
                             }
-                            WledTask::Power { base, on, reply } => {
+                            WledTask::Power {
+                                base,
+                                on,
+                                reply,
+                                effect,
+                                speed,
+                                intensity,
+                            } => {
                                 // Ручное вкл/выкл — это состояние покоя: после
                                 // вспышки возвращаемся к нему, а не к выключенному.
+                                // При включении показываем выбранный эффект, а не
+                                // только исходный вид из WLED.
                                 let result = match devices.get_mut(&base) {
                                     Some(device) if device.baseline.is_some() => {
                                         device.restore_at = None;
@@ -1198,10 +1237,22 @@ impl WledHandle {
                                         let payload = if on && device.idle_mode {
                                             match device.idle_state.clone() {
                                                 Some(idle) => idle,
-                                                None => idle_payload(device.baseline.as_ref(), on),
+                                                None => powered_payload(
+                                                    device.baseline.as_ref(),
+                                                    effect,
+                                                    speed,
+                                                    intensity,
+                                                ),
                                             }
+                                        } else if on {
+                                            powered_payload(
+                                                device.baseline.as_ref(),
+                                                effect,
+                                                speed,
+                                                intensity,
+                                            )
                                         } else {
-                                            idle_payload(device.baseline.as_ref(), on)
+                                            idle_payload(device.baseline.as_ref(), false)
                                         };
                                         post_state(&base, &payload).await
                                     }
@@ -1222,7 +1273,7 @@ impl WledHandle {
                                         // Успешная проверка — повод забрать устройство:
                                         // запоминаем исходное состояние и гасим ленту
                                         // до первой вспышки.
-                                        if ensure_baseline(&mut devices, &base).await.is_ok() {
+                                        if ensure_baseline(&mut devices, &worker_baselines, &base).await.is_ok() {
                                             let entry = devices.entry(base.clone()).or_default();
                                             if let Some((w, h)) = dims {
                                                 entry.matrix = Some((w, h));
@@ -1231,7 +1282,7 @@ impl WledHandle {
                                                 entry.leds = Some(count);
                                             }
                                             if entry.goal.is_some() {
-                                                let _ = draw_goal(&base, entry).await;
+                                                let _ = draw_goal(&base, entry, &worker_baselines).await;
                                             } else {
                                                 apply_idle(&base, entry).await;
                                             }
@@ -1243,7 +1294,7 @@ impl WledHandle {
                             }
                             WledTask::Release { done } => {
                                 for base in devices.keys().cloned().collect::<Vec<_>>() {
-                                    release_device(&mut devices, &base).await;
+                                    release_device(&mut devices, &worker_baselines, &base).await;
                                 }
                                 if let Some(done) = done {
                                     let _ = done.send(());
@@ -1251,7 +1302,7 @@ impl WledHandle {
                             }
                             WledTask::MatrixFollowers(request) => {
                                 let base = request.base.clone();
-                                let _ = ensure_baseline(&mut devices, &base).await;
+                                let _ = ensure_baseline(&mut devices, &worker_baselines, &base).await;
                                 let device = devices.entry(base.clone()).or_default();
                                 device.serpentine = request.serpentine;
                                 let was_idle = device.idle_mode;
@@ -1290,6 +1341,7 @@ impl WledHandle {
                                                 previous.unwrap_or(request.count),
                                                 request.count,
                                             );
+                                            mark_baseline_live(&worker_baselines, &base, true);
                                             play_roll_animation(
                                                 &base,
                                                 width,
@@ -1301,6 +1353,7 @@ impl WledHandle {
                                             )
                                             .await;
                                             let _ = post_state(&base, &json!({ "live": false })).await;
+                                            mark_baseline_live(&worker_baselines, &base, false);
                                             let _ = post_state(&base, &idle).await;
                                         } else {
                                             let _ = post_state(&base, &idle).await;
@@ -1312,7 +1365,7 @@ impl WledHandle {
                             }
                             WledTask::MatrixText(request) => {
                                 let base = request.base.clone();
-                                let _ = ensure_baseline(&mut devices, &base).await;
+                                let _ = ensure_baseline(&mut devices, &worker_baselines, &base).await;
                                 let payload = matrix_text_payload(
                                     &request.text,
                                     request.color,
@@ -1331,12 +1384,12 @@ impl WledHandle {
                             }
                             WledTask::GoalProgress(request) => {
                                 let base = request.base.clone();
-                                let _ = ensure_baseline(&mut devices, &base).await;
+                                let _ = ensure_baseline(&mut devices, &worker_baselines, &base).await;
                                 let device = devices.entry(base.clone()).or_default();
                                 device.goal = request.ratio.map(|ratio| {
                                     (ratio.clamp(0.0, 1.0), request.color, request.brightness)
                                 });
-                                let result = draw_goal(&base, device).await;
+                                let result = draw_goal(&base, device, &worker_baselines).await;
                                 if request.ratio.is_some() {
                                     status(
                                         &base,
@@ -1365,7 +1418,7 @@ impl WledHandle {
                 }
             }
         }));
-        Self { tx }
+        Self { tx, baselines }
     }
 
     pub fn flash(&self, request: FlashRequest) {
@@ -1377,8 +1430,18 @@ impl WledHandle {
         base: String,
         on: bool,
         reply: Option<oneshot::Sender<Result<(), String>>>,
+        effect: Option<u8>,
+        speed: u8,
+        intensity: u8,
     ) {
-        let _ = self.tx.send(WledTask::Power { base, on, reply });
+        let _ = self.tx.send(WledTask::Power {
+            base,
+            on,
+            reply,
+            effect,
+            speed,
+            intensity,
+        });
     }
 
     /// Проверить доступность ленты и забрать её под управление OSE.
@@ -1406,11 +1469,87 @@ impl WledHandle {
     pub fn update_goal_progress(&self, request: GoalProgressRequest) {
         let _ = self.tx.send(WledTask::GoalProgress(request));
     }
+
+    /// Синхронно вернуть исходное состояние всем устройствам, чьи исходные
+    /// состояния ещё не восстановлены. Нужен при выходе: рантайм Tauri может
+    /// остановиться раньше, чем работник дойдёт до задачи `Release`, поэтому
+    /// запрос идёт напрямую через сокет с коротким таймаутом.
+    pub fn restore_baselines_blocking(&self) {
+        let entries: Vec<(String, SharedBaseline)> = {
+            let mut guard = self
+                .baselines
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            guard.drain().collect()
+        };
+        for (base, snapshot) in entries {
+            if snapshot.live {
+                let _ = post_state_blocking(
+                    &base,
+                    &json!({ "live": false }),
+                    Duration::from_millis(600),
+                );
+            }
+            let _ = post_state_blocking(
+                &base,
+                &restore_payload(&snapshot.state),
+                Duration::from_millis(800),
+            );
+        }
+    }
+}
+
+/// Что отправить при ручном включении: исходный вид пользователя, но с
+/// выбранным в настройках эффектом. Если исходного состояния нет, собираем
+/// минимальный сегмент с белым цветом.
+pub fn powered_payload(
+    state: Option<&Value>,
+    effect: Option<u8>,
+    speed: u8,
+    intensity: u8,
+) -> Value {
+    let mut payload = match state {
+        Some(state) => restore_payload(state),
+        None => json!({ "on": true }),
+    };
+    let Value::Object(map) = &mut payload else {
+        return json!({ "on": true });
+    };
+    map.insert("on".to_string(), Value::Bool(true));
+    let Some(effect) = effect else {
+        return payload;
+    };
+    let segments = map
+        .entry("seg".to_string())
+        .or_insert_with(|| Value::Array(Vec::new()));
+    if !segments.is_array() {
+        *segments = Value::Array(Vec::new());
+    }
+    let list = segments.as_array_mut().expect("seg is an array");
+    let segment = if let Some(Value::Object(first)) = list.first_mut() {
+        first
+    } else {
+        list.push(json!({}));
+        match list.last_mut() {
+            Some(Value::Object(first)) => first,
+            _ => return payload,
+        }
+    };
+    segment.insert("id".to_string(), json!(0));
+    segment.insert("fx".to_string(), json!(effect));
+    segment.insert("sx".to_string(), json!(speed));
+    segment.insert("ix".to_string(), json!(intensity));
+    segment.entry("pal".to_string()).or_insert_with(|| json!(0));
+    segment
+        .entry("col".to_string())
+        .or_insert_with(|| json!([[255, 255, 255], [255, 255, 255], [255, 255, 255]]));
+    payload
 }
 
 /// Забрать устройство: запомнить исходное состояние, если ещё не запоминали.
 async fn ensure_baseline(
     devices: &mut HashMap<String, DeviceState>,
+    baselines: &BaselineMap,
     base: &str,
 ) -> Result<(), String> {
     if devices
@@ -1421,12 +1560,24 @@ async fn ensure_baseline(
         return Ok(());
     }
     let state = fetch_state(base).await?;
-    devices.entry(base.to_string()).or_default().baseline = Some(state);
+    let entry = devices.entry(base.to_string()).or_default();
+    if entry.baseline.is_none() {
+        entry.baseline = Some(state.clone());
+        baselines
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .entry(base.to_string())
+            .or_insert(SharedBaseline { state, live: false });
+    }
     Ok(())
 }
 
 /// Вернуть исходное состояние и забыть устройство.
-async fn release_device(devices: &mut HashMap<String, DeviceState>, base: &str) {
+async fn release_device(
+    devices: &mut HashMap<String, DeviceState>,
+    baselines: &BaselineMap,
+    base: &str,
+) {
     if let Some(device) = devices.remove(base) {
         if device.goal.is_some() {
             let _ = post_state(base, &json!({ "live": false })).await;
@@ -1434,14 +1585,25 @@ async fn release_device(devices: &mut HashMap<String, DeviceState>, base: &str) 
         if let Some(state) = device.baseline {
             let _ = post_state(base, &restore_payload(&state)).await;
         }
+        // Запись убираем только после попытки вернуть состояние: если рантайм
+        // остановится посреди запроса, синхронный резерв в exit всё ещё видит baseline.
+        baselines
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(base);
     }
 }
 
 /// Нарисовать шкалу цели на ленте: заполненные светодиоды — цветом цели,
 /// остальные погашены. Шлётся кадром DDP в реальном времени.
-async fn draw_goal(base: &str, device: &mut DeviceState) -> Result<(), String> {
+async fn draw_goal(
+    base: &str,
+    device: &mut DeviceState,
+    baselines: &BaselineMap,
+) -> Result<(), String> {
     let Some((ratio, color, brightness)) = device.goal else {
         let _ = post_state(base, &json!({ "live": false })).await;
+        mark_baseline_live(baselines, base, false);
         return post_state(base, &json!({ "on": false })).await;
     };
     let Some(leds) = device.leds.filter(|leds| *leds > 0) else {
@@ -1458,6 +1620,7 @@ async fn draw_goal(base: &str, device: &mut DeviceState) -> Result<(), String> {
         .send_to(&packet, (host.as_str(), DDP_PORT))
         .await
         .map_err(|error| error.to_string())?;
+    mark_baseline_live(baselines, base, true);
     Ok(())
 }
 
@@ -1517,6 +1680,50 @@ async fn apply_flash(request: &FlashRequest) -> Result<(), String> {
     post_state(&request.base, &payload).await
 }
 
+/// POST `/json/state` без асинхронного рантайма: используется только при
+/// выходе, когда рантайм Tauri уже мог остановиться.
+fn post_state_blocking(base: &str, state: &Value, timeout: Duration) -> bool {
+    use std::io::{Read, Write};
+    use std::net::{TcpStream, ToSocketAddrs};
+    if base.starts_with("https://") {
+        return false;
+    }
+    let Some(rest) = base.split("://").nth(1) else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or("");
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) => (host, port.parse::<u16>().unwrap_or(80)),
+        None => (authority, 80),
+    };
+    if host.is_empty() {
+        return false;
+    }
+    let Ok(mut addresses) = (host, port).to_socket_addrs() else {
+        return false;
+    };
+    let Some(address) = addresses.next() else {
+        return false;
+    };
+    let Ok(mut stream) = TcpStream::connect_timeout(&address, timeout) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let body = state.to_string();
+    let request = format!(
+        "POST /json/state HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut reply = [0u8; 64];
+    let read = stream.read(&mut reply).unwrap_or(0);
+    let text = String::from_utf8_lossy(&reply[..read]);
+    text.starts_with("HTTP/1.1 2") || text.starts_with("HTTP/1.0 2")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1564,12 +1771,38 @@ mod tests {
         let payload = flash_payload([255, 193, 7], 80, 3, 190, 64);
         assert_eq!(payload["on"], json!(true));
         assert_eq!(payload["bri"], json!(204));
+        assert_eq!(payload["seg"][0]["id"], json!(0));
         assert_eq!(payload["seg"][0]["fx"], json!(3));
         assert_eq!(payload["seg"][0]["col"][0], json!([255, 193, 7]));
         // Палитра из цветов события и скорость/интенсивность сегмента.
         assert_eq!(payload["seg"][0]["pal"], json!(0));
         assert_eq!(payload["seg"][0]["sx"], json!(190));
         assert_eq!(payload["seg"][0]["ix"], json!(64));
+    }
+
+    #[test]
+    fn powered_payload_keeps_the_users_color_but_uses_the_selected_effect() {
+        let state = json!({
+            "on": false,
+            "bri": 120,
+            "seg": [{ "id": 0, "col": [[10, 20, 30], [0, 0, 0], [0, 0, 0]], "fx": 0, "sx": 10, "ix": 20 }],
+        });
+        let payload = powered_payload(Some(&state), Some(9), 200, 150);
+        assert_eq!(payload["on"], json!(true));
+        assert_eq!(payload["bri"], json!(120));
+        assert_eq!(payload["seg"][0]["fx"], json!(9));
+        assert_eq!(payload["seg"][0]["sx"], json!(200));
+        assert_eq!(payload["seg"][0]["ix"], json!(150));
+        assert_eq!(payload["seg"][0]["col"][0], json!([10, 20, 30]));
+
+        let bare = powered_payload(None, Some(5), 128, 128);
+        assert_eq!(bare["on"], json!(true));
+        assert_eq!(bare["seg"][0]["id"], json!(0));
+        assert_eq!(bare["seg"][0]["fx"], json!(5));
+        assert_eq!(bare["seg"][0]["pal"], json!(0));
+
+        let no_effect = powered_payload(Some(&state), None, 128, 128);
+        assert_eq!(no_effect["seg"][0]["fx"], json!(0));
     }
 
     #[test]

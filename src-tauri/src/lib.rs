@@ -75,6 +75,7 @@ pub fn run() {
     // Сессию стрима закрываем при выходе: её `id` нужен снаружи `setup`.
     let session_slot: Arc<Mutex<Option<Arc<Diagnostics>>>> = Arc::new(Mutex::new(None));
     let setup_slot = Arc::clone(&session_slot);
+    let wled_released = Arc::new(AtomicBool::new(false));
 
     let mut builder = tauri::Builder::default();
     // Один экземпляр — обычный режим: второй запуск показывает главное окно
@@ -357,17 +358,25 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("окно панели не запустилось");
 
-    app.run(move |_app, event| {
-        if let tauri::RunEvent::Exit = event {
+    app.run(move |_app, event| match event {
+        // Возврат управления WLED делаем уже на `ExitRequested`: к моменту
+        // `Exit` асинхронный рантайм Tauri может быть уже остановлен, и запрос
+        // к ленте не успевает уйти.
+        tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
             if let Some(diagnostics) = session_slot
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .as_ref()
             {
-                diagnostics.release_wled();
-                diagnostics.end_stream_session();
+                if !wled_released.swap(true, Ordering::SeqCst) {
+                    diagnostics.release_wled();
+                }
+                if matches!(event, tauri::RunEvent::Exit) {
+                    diagnostics.end_stream_session();
+                }
             }
         }
+        _ => {}
     });
 }
 

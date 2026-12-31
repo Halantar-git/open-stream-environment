@@ -1707,6 +1707,11 @@ impl Diagnostics {
                 break;
             }
         }
+        // Работник мог не успеть (рантайм уже остановлен) — возвращаем
+        // исходные состояния напрямую с коротким таймаутом.
+        self.wled.restore_baselines_blocking();
+        self.wled_matrix.restore_baselines_blocking();
+        self.wled_goal.restore_baselines_blocking();
         let mut bases = self
             .wled_bases
             .lock()
@@ -1857,7 +1862,14 @@ impl Diagnostics {
             } else {
                 (None, None)
             };
-            handle.power(target.base, on, tx);
+            handle.power(
+                target.base,
+                on,
+                tx,
+                Some(target.effect),
+                config.speed,
+                config.intensity,
+            );
             if let Some(rx) = rx {
                 receivers.push(rx);
             }
