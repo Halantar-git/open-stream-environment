@@ -16,52 +16,29 @@
  */
 
 /*
-  Встроенный список эффектов WLED.
-
-  Панель выбирает эффект по номеру `fx`, а это число уходит в прошивку. Опечатка
-  в номере или дубль тихо включали бы не тот эффект, а список без Solid ломал
-  бы выбор по умолчанию — поэтому проверяем сам словарь и его подключение.
+  WLED-подсветка: вспышки идут сплошным цветом события, поэтому выбора эффектов
+  прошивки для ленты и матрицы в панели нет. Свои пресеты — цвет, яркость и
+  длительность — остаются и привязываются к наградам за баллы канала.
 */
 
 const fs = require("fs");
 const path = require("path");
 
-const { WLED_EFFECTS, WLED_2D_EFFECTS } = require("../shared/wled-effects");
-
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 
-describe("WLED effects", () => {
-  test("список полный, номера уникальны и идут по возрастанию", () => {
-    expect(WLED_EFFECTS.length).toBeGreaterThan(200);
-    expect(WLED_EFFECTS[0]).toEqual([0, "Solid"]);
-    WLED_EFFECTS.forEach(([id, name], index) => {
-      expect(Number.isInteger(id)).toBe(true);
-      expect(typeof name).toBe("string");
-      expect(name.length).toBeGreaterThan(0);
-      if (index > 0) expect(id).toBeGreaterThan(WLED_EFFECTS[index - 1][0]);
-    });
-  });
-
-  test("панель подключает список и рисует выбор эффекта", () => {
+describe("WLED", () => {
+  test("выбор эффектов прошивки убран, поля матрицы и ленты на месте", () => {
     const html = read("control/control.html");
     const js = read("control/control.js");
-    expect(html).toContain('src="../shared/wled-effects.js"');
-    expect(html).toContain('<select id="wledEffect"></select>');
-    expect(html).toContain('<select id="wledMatrixEffect"></select>');
+    expect(html).not.toContain('src="../shared/wled-effects.js"');
+    expect(html).not.toContain('<select id="wledEffect"></select>');
+    expect(html).not.toContain('<select id="wledMatrixEffect"></select>');
+    expect(js).not.toContain("renderWledEffectSelect");
     expect(html).toContain('id="wledMatrixHost"');
     expect(html).toContain('id="wledMatrixDeviceInfo"');
-    expect(js).toContain("SharedWledEffects");
-    expect(js).toContain("renderWledEffectSelect");
   });
 
-  test("подпись эффекта вне списка есть в обоих словарях", () => {
-    for (const file of ["shared/locales/ru.json", "shared/locales/en.json"]) {
-      const dictionary = JSON.parse(read(file));
-      expect(dictionary.settings.wledEffectCustom).toContain("{{id}}");
-    }
-  });
-
-  test("свои эффекты и команды за баллы видны в панели и словарях", () => {
+  test("свои пресеты и команды за баллы видны в панели и словарях", () => {
     const html = read("control/control.html");
     const js = read("control/control.js");
     expect(html).toContain('id="wledEffectsList"');
@@ -79,11 +56,7 @@ describe("WLED effects", () => {
         "wledMatrix",
         "wledMatrixHost",
         "wledMatrixHostHint",
-        "wledMatrixEffect",
         "wledMatrixHint",
-        "wledStripEffect",
-        "wledSpeed",
-        "wledIntensity",
         "wledDeviceUnknown",
         "wledDeviceStrip",
         "wledDeviceMatrix",
@@ -91,9 +64,8 @@ describe("WLED effects", () => {
         "wledDeviceMatrixOff",
         "wledDeviceMatrixMissing",
       ].forEach((key) => {
-          expect(dictionary.settings[key]).toBeTruthy();
-        }
-      );
+        expect(dictionary.settings[key]).toBeTruthy();
+      });
     }
   });
 
@@ -102,14 +74,6 @@ describe("WLED effects", () => {
     expect(CONNECTION_SERVICES).toContain("wled");
     expect(read("control/control.html")).toContain('id="chip-wled"');
     expect(read("control/modules/ws-client.js")).toContain('"wled"');
-  });
-
-  test("2D-эффекты помечены и есть в общем списке", () => {
-    expect(WLED_2D_EFFECTS.length).toBeGreaterThan(20);
-    const ids = new Set(WLED_EFFECTS.map(([id]) => id));
-    WLED_2D_EFFECTS.forEach((id) => expect(ids.has(id)).toBe(true));
-    expect(WLED_2D_EFFECTS).toContain(126);
-    expect(WLED_2D_EFFECTS).not.toContain(0);
   });
 
   test("в отладке есть варианты теста подсветки по событиям", () => {

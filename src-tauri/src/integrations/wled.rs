@@ -42,7 +42,6 @@ use tokio::sync::{mpsc, oneshot};
 use crate::integrations::twitch_chat_control::SpawnFn;
 
 pub const DEFAULT_BRIGHTNESS: f64 = 80.0;
-pub const DEFAULT_EFFECT: f64 = 0.0;
 pub const DEFAULT_SPEED: f64 = 128.0;
 pub const DEFAULT_INTENSITY: f64 = 128.0;
 pub const DEFAULT_DURATION_MS: f64 = 3000.0;
@@ -81,15 +80,14 @@ fn number_in(value: Option<&Value>, default: f64, min: f64, max: f64) -> f64 {
         .clamp(min, max)
 }
 
-/// Свой эффект WLED: цвет, яркость, эффект прошивки и длительность вспышки.
-/// Его запускают кнопка-сцена в настройках и команды за баллы канала.
+/// Свой пресет WLED: цвет, яркость и длительность вспышки. Его запускают
+/// кнопка-сцена в настройках и команды за баллы канала.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WledEffect {
     pub id: String,
     pub name: String,
     pub color: [u8; 3],
     pub brightness: u8,
-    pub effect: u8,
     pub duration_ms: u64,
 }
 
@@ -105,7 +103,6 @@ impl WledEffect {
                 .unwrap_or(DEFAULT_COLOR),
             brightness: number_in(value.get("brightness"), DEFAULT_BRIGHTNESS, 0.0, 100.0).round()
                 as u8,
-            effect: number_in(value.get("effect"), DEFAULT_EFFECT, 0.0, 255.0).round() as u8,
             duration_ms: number_in(
                 value.get("durationMs"),
                 DEFAULT_DURATION_MS,
@@ -122,7 +119,6 @@ impl WledEffect {
             "name": self.name,
             "color": color_to_hex(self.color),
             "brightness": self.brightness,
-            "effect": self.effect,
             "durationMs": self.duration_ms,
         })
     }
@@ -246,13 +242,9 @@ pub struct WledConfig {
     pub host: String,
     /// Яркость в процентах: WLED принимает 0..255, а человеку привычнее 0..100.
     pub brightness: u8,
-    /// Номер эффекта WLED; 0 — Solid.
-    pub effect: u8,
     /// Адрес отдельного устройства с матрицей: пустой — матрица не подключена,
     /// тогда вспышки идут только ленте (или одному устройству, если адрес ленты пуст).
     pub matrix_host: String,
-    /// Эффект для матрицы: у неё он свой, чтобы 2D-эффект не попадал на ленту.
-    pub matrix_effect: u8,
     /// Скорость и интенсивность сегмента на время вспышки (0..255): для 2D-
     /// эффектов матрицы это основные регуляторы; после вспышки возвращаются.
     pub speed: u8,
@@ -304,10 +296,7 @@ impl WledConfig {
             host,
             brightness: number_in(value.get("brightness"), DEFAULT_BRIGHTNESS, 0.0, 100.0).round()
                 as u8,
-            effect: number_in(value.get("effect"), DEFAULT_EFFECT, 0.0, 255.0).round() as u8,
             matrix_host,
-            matrix_effect: number_in(value.get("matrixEffect"), DEFAULT_EFFECT, 0.0, 255.0).round()
-                as u8,
             speed: number_in(value.get("speed"), DEFAULT_SPEED, 0.0, 255.0).round() as u8,
             intensity: number_in(value.get("intensity"), DEFAULT_INTENSITY, 0.0, 255.0).round()
                 as u8,
@@ -346,9 +335,7 @@ impl WledConfig {
             "enabled": self.enabled,
             "host": self.host,
             "brightness": self.brightness,
-            "effect": self.effect,
             "matrixHost": self.matrix_host,
-            "matrixEffect": self.matrix_effect,
             "speed": self.speed,
             "intensity": self.intensity,
             "durationMs": self.duration_ms,
@@ -364,39 +351,30 @@ impl WledConfig {
     }
 
     /// Настроенные устройства: лента и, если задан адрес, матрица. Вспышка
-    /// уходит каждому — со своим эффектом из настроек.
+    /// уходит каждому — с общим цветом события.
     pub fn targets(&self) -> Vec<WledTarget> {
         let mut targets = Vec::new();
         if let Some(base) = base_url(&self.host) {
             targets.push(WledTarget {
                 matrix: false,
                 base,
-                effect: self.effect,
             });
         }
         if let Some(base) = base_url(&self.matrix_host) {
-            targets.push(WledTarget {
-                matrix: true,
-                base,
-                effect: self.matrix_effect,
-            });
+            targets.push(WledTarget { matrix: true, base });
         }
         targets
     }
 }
 
-/// Куда слать вспышку: устройство (лента или матрица), его адрес и эффект по
-/// умолчанию.
+/// Куда слать вспышку: устройство (лента или матрица) и его адрес.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WledTarget {
     pub matrix: bool,
     pub base: String,
-    pub effect: u8,
 }
 
-/// Параметры вспышки, общие для всех устройств. `effect: None` — взять эффект
-/// устройства из настроек (у ленты и матрицы он свой), `Some` — эффект своего
-/// пресета (он одинаков для обоих устройств).
+/// Параметры вспышки, общие для всех устройств.
 #[derive(Clone, Copy, Debug)]
 pub struct FlashStyle {
     pub color: [u8; 3],
@@ -404,7 +382,6 @@ pub struct FlashStyle {
     pub speed: u8,
     pub intensity: u8,
     pub duration_ms: u64,
-    pub effect: Option<u8>,
 }
 
 /// Цвет вспышки для вида события. Яркие и различимые оттенки: на ленте
@@ -448,13 +425,7 @@ pub fn base_url(host: &str) -> Option<String> {
 /// `pal: 0` — динамическая палитра «Default», собранная из `col`: без неё
 /// эффекты с палитрой (особенно 2D на матрице) игнорировали бы цвет события.
 /// `sx`/`ix` — скорость и интенсивность на время вспышки.
-pub fn flash_payload(
-    color: [u8; 3],
-    brightness: u8,
-    effect: u8,
-    speed: u8,
-    intensity: u8,
-) -> Value {
+pub fn flash_payload(color: [u8; 3], brightness: u8, speed: u8, intensity: u8) -> Value {
     let bri = ((u32::from(brightness.min(100)) * 255 + 50) / 100) as u8;
     json!({
         "on": true,
@@ -463,7 +434,7 @@ pub fn flash_payload(
         "seg": [{
             "id": 0,
             "col": [[color[0], color[1], color[2]], [color[0], color[1], color[2]], [color[0], color[1], color[2]]],
-            "fx": effect,
+            "fx": 0,
             "pal": 0,
             "sx": speed,
             "ix": intensity,
@@ -1009,7 +980,6 @@ pub struct FlashRequest {
     pub base: String,
     pub color: [u8; 3],
     pub brightness: u8,
-    pub effect: u8,
     pub speed: u8,
     pub intensity: u8,
     pub duration_ms: u64,
@@ -1147,10 +1117,6 @@ enum WledTask {
         base: String,
         on: bool,
         reply: Option<oneshot::Sender<Result<(), String>>>,
-        /// Эффект, который показать при ручном включении вместо исходного.
-        effect: Option<u8>,
-        speed: u8,
-        intensity: u8,
     },
     Probe {
         base: String,
@@ -1241,18 +1207,9 @@ impl WledHandle {
                                     }
                                 }
                             }
-                            WledTask::Power {
-                                base,
-                                on,
-                                reply,
-                                effect,
-                                speed,
-                                intensity,
-                            } => {
+                            WledTask::Power { base, on, reply } => {
                                 // Ручное вкл/выкл — это состояние покоя: после
                                 // вспышки возвращаемся к нему, а не к выключенному.
-                                // При включении показываем выбранный эффект, а не
-                                // только исходный вид из WLED.
                                 let result = match devices.get_mut(&base) {
                                     Some(device) if device.baseline.is_some() => {
                                         device.restore_at = None;
@@ -1260,22 +1217,10 @@ impl WledHandle {
                                         let payload = if on && device.idle_mode {
                                             match device.idle_state.clone() {
                                                 Some(idle) => idle,
-                                                None => powered_payload(
-                                                    device.baseline.as_ref(),
-                                                    effect,
-                                                    speed,
-                                                    intensity,
-                                                ),
+                                                None => idle_payload(device.baseline.as_ref(), on),
                                             }
-                                        } else if on {
-                                            powered_payload(
-                                                device.baseline.as_ref(),
-                                                effect,
-                                                speed,
-                                                intensity,
-                                            )
                                         } else {
-                                            idle_payload(device.baseline.as_ref(), false)
+                                            idle_payload(device.baseline.as_ref(), on)
                                         };
                                         post_state(&base, &payload).await
                                     }
@@ -1466,18 +1411,8 @@ impl WledHandle {
         base: String,
         on: bool,
         reply: Option<oneshot::Sender<Result<(), String>>>,
-        effect: Option<u8>,
-        speed: u8,
-        intensity: u8,
     ) {
-        let _ = self.tx.send(WledTask::Power {
-            base,
-            on,
-            reply,
-            effect,
-            speed,
-            intensity,
-        });
+        let _ = self.tx.send(WledTask::Power { base, on, reply });
     }
 
     /// Проверить доступность ленты и забрать её под управление OSE.
@@ -1533,53 +1468,6 @@ impl WledHandle {
             );
         }
     }
-}
-
-/// Что отправить при ручном включении: исходный вид пользователя, но с
-/// выбранным в настройках эффектом. Если исходного состояния нет, собираем
-/// минимальный сегмент с белым цветом.
-pub fn powered_payload(
-    state: Option<&Value>,
-    effect: Option<u8>,
-    speed: u8,
-    intensity: u8,
-) -> Value {
-    let mut payload = match state {
-        Some(state) => restore_payload(state),
-        None => json!({ "on": true }),
-    };
-    let Value::Object(map) = &mut payload else {
-        return json!({ "on": true });
-    };
-    map.insert("on".to_string(), Value::Bool(true));
-    let Some(effect) = effect else {
-        return payload;
-    };
-    let segments = map
-        .entry("seg".to_string())
-        .or_insert_with(|| Value::Array(Vec::new()));
-    if !segments.is_array() {
-        *segments = Value::Array(Vec::new());
-    }
-    let list = segments.as_array_mut().expect("seg is an array");
-    let segment = if let Some(Value::Object(first)) = list.first_mut() {
-        first
-    } else {
-        list.push(json!({}));
-        match list.last_mut() {
-            Some(Value::Object(first)) => first,
-            _ => return payload,
-        }
-    };
-    segment.insert("id".to_string(), json!(0));
-    segment.insert("fx".to_string(), json!(effect));
-    segment.insert("sx".to_string(), json!(speed));
-    segment.insert("ix".to_string(), json!(intensity));
-    segment.entry("pal".to_string()).or_insert_with(|| json!(0));
-    segment
-        .entry("col".to_string())
-        .or_insert_with(|| json!([[255, 255, 255], [255, 255, 255], [255, 255, 255]]));
-    payload
 }
 
 /// Забрать устройство: запомнить исходное состояние, если ещё не запоминали.
@@ -1709,7 +1597,6 @@ async fn apply_flash(request: &FlashRequest) -> Result<(), String> {
     let payload = flash_payload(
         request.color,
         request.brightness,
-        request.effect,
         request.speed,
         request.intensity,
     );
@@ -1780,9 +1667,7 @@ mod tests {
         assert!(config.enabled);
         assert_eq!(config.host, "192.168.1.50");
         assert_eq!(config.matrix_host, "192.168.1.51");
-        assert_eq!(config.matrix_effect, 126);
         assert_eq!(config.brightness, 100);
-        assert_eq!(config.effect, 0);
         assert_eq!(config.speed, 255);
         assert_eq!(config.intensity, 0);
         assert_eq!(config.duration_ms, MIN_DURATION_MS as u64);
@@ -1804,41 +1689,16 @@ mod tests {
 
     #[test]
     fn a_flash_payload_uses_the_event_color() {
-        let payload = flash_payload([255, 193, 7], 80, 3, 190, 64);
+        let payload = flash_payload([255, 193, 7], 80, 190, 64);
         assert_eq!(payload["on"], json!(true));
         assert_eq!(payload["bri"], json!(204));
         assert_eq!(payload["seg"][0]["id"], json!(0));
-        assert_eq!(payload["seg"][0]["fx"], json!(3));
+        assert_eq!(payload["seg"][0]["fx"], json!(0));
         assert_eq!(payload["seg"][0]["col"][0], json!([255, 193, 7]));
         // Палитра из цветов события и скорость/интенсивность сегмента.
         assert_eq!(payload["seg"][0]["pal"], json!(0));
         assert_eq!(payload["seg"][0]["sx"], json!(190));
         assert_eq!(payload["seg"][0]["ix"], json!(64));
-    }
-
-    #[test]
-    fn powered_payload_keeps_the_users_color_but_uses_the_selected_effect() {
-        let state = json!({
-            "on": false,
-            "bri": 120,
-            "seg": [{ "id": 0, "col": [[10, 20, 30], [0, 0, 0], [0, 0, 0]], "fx": 0, "sx": 10, "ix": 20 }],
-        });
-        let payload = powered_payload(Some(&state), Some(9), 200, 150);
-        assert_eq!(payload["on"], json!(true));
-        assert_eq!(payload["bri"], json!(120));
-        assert_eq!(payload["seg"][0]["fx"], json!(9));
-        assert_eq!(payload["seg"][0]["sx"], json!(200));
-        assert_eq!(payload["seg"][0]["ix"], json!(150));
-        assert_eq!(payload["seg"][0]["col"][0], json!([10, 20, 30]));
-
-        let bare = powered_payload(None, Some(5), 128, 128);
-        assert_eq!(bare["on"], json!(true));
-        assert_eq!(bare["seg"][0]["id"], json!(0));
-        assert_eq!(bare["seg"][0]["fx"], json!(5));
-        assert_eq!(bare["seg"][0]["pal"], json!(0));
-
-        let no_effect = powered_payload(Some(&state), None, 128, 128);
-        assert_eq!(no_effect["seg"][0]["fx"], json!(0));
     }
 
     #[test]
@@ -1849,24 +1709,19 @@ mod tests {
         let both = WledConfig::from_json(&json!({
             "enabled": true,
             "host": "192.168.1.50",
-            "effect": 5,
             "matrixHost": " 192.168.1.51 ",
-            "matrixEffect": 126,
         }));
         let targets = both.targets();
         assert_eq!(targets.len(), 2);
         assert!(!targets[0].matrix);
         assert_eq!(targets[0].base, "http://192.168.1.50");
-        assert_eq!(targets[0].effect, 5);
         assert!(targets[1].matrix);
         assert_eq!(targets[1].base, "http://192.168.1.51");
-        assert_eq!(targets[1].effect, 126);
 
         let matrix_only = WledConfig::from_json(&json!({
             "enabled": true,
             "host": "",
             "matrixHost": "10.0.0.2",
-            "matrixEffect": 126,
         }));
         let targets = matrix_only.targets();
         assert_eq!(targets.len(), 1);
@@ -2130,8 +1985,8 @@ mod tests {
     fn custom_effects_and_commands_are_parsed_with_clamps() {
         let config = WledConfig::from_json(&json!({
             "effects": [
-                { "id": "", "name": "  Победа  ", "color": "#ff0000", "brightness": 500, "effect": -1, "durationMs": 1 },
-                { "id": "fx2", "color": "not-a-color", "brightness": 50, "effect": 12, "durationMs": 5000 },
+                { "id": "", "name": "  Победа  ", "color": "#ff0000", "brightness": 500, "durationMs": 1 },
+                { "id": "fx2", "color": "not-a-color", "brightness": 50, "durationMs": 5000 },
             ],
             "commands": [
                 { "id": "c1", "rewardTitle": "  Подсветить  ", "rewardId": "r1", "effectId": "wled_fx_1" },
@@ -2142,7 +1997,6 @@ mod tests {
         assert_eq!(config.effects[0].name, "Победа");
         assert_eq!(config.effects[0].color, [255, 0, 0]);
         assert_eq!(config.effects[0].brightness, 100);
-        assert_eq!(config.effects[0].effect, 0);
         assert_eq!(config.effects[0].duration_ms, 300);
         assert_eq!(config.effects[1].color, DEFAULT_COLOR);
         assert_eq!(config.commands[0].reward_title, "Подсветить");

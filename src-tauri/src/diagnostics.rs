@@ -1781,7 +1781,6 @@ impl Diagnostics {
             speed: config.speed,
             intensity: config.intensity,
             duration_ms: config.duration_ms,
-            effect: None,
         };
         self.wled_dispatch(&config, style, reply);
     }
@@ -1804,7 +1803,6 @@ impl Diagnostics {
             speed: config.speed,
             intensity: config.intensity,
             duration_ms: effect.duration_ms,
-            effect: Some(effect.effect),
         };
         self.wled_dispatch(&config, style, reply);
     }
@@ -1849,7 +1847,6 @@ impl Diagnostics {
                 base: target.base,
                 color: style.color,
                 brightness: style.brightness,
-                effect: style.effect.unwrap_or(target.effect),
                 speed: style.speed,
                 intensity: style.intensity,
                 duration_ms: style.duration_ms,
@@ -1914,14 +1911,7 @@ impl Diagnostics {
             } else {
                 (None, None)
             };
-            handle.power(
-                target.base,
-                on,
-                tx,
-                Some(target.effect),
-                config.speed,
-                config.intensity,
-            );
+            handle.power(target.base, on, tx);
             if let Some(rx) = rx {
                 receivers.push(rx);
             }
@@ -3779,7 +3769,6 @@ fn send_wled_flash(
             base: target.base,
             color: style.color,
             brightness: style.brightness,
-            effect: style.effect.unwrap_or(target.effect),
             speed: style.speed,
             intensity: style.intensity,
             duration_ms: style.duration_ms,
@@ -3796,7 +3785,6 @@ fn wled_style_for_kind(parsed: &WledConfig, color: [u8; 3]) -> wled::FlashStyle 
         speed: parsed.speed,
         intensity: parsed.intensity,
         duration_ms: parsed.duration_ms,
-        effect: None,
     }
 }
 
@@ -3856,7 +3844,6 @@ fn flash_wled_for_alert(
                     base: strip_base,
                     color,
                     brightness: parsed.brightness,
-                    effect: parsed.effect,
                     speed: parsed.speed,
                     intensity: parsed.intensity,
                     duration_ms: parsed.duration_ms,
@@ -3978,7 +3965,6 @@ fn flash_wled_effect_for_event(
         speed: parsed.speed,
         intensity: parsed.intensity,
         duration_ms: effect.duration_ms,
-        effect: Some(effect.effect),
     };
     send_wled_flash(&parsed, strip, matrix, &style);
 }

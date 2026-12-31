@@ -557,9 +557,7 @@ pub fn set_wled_config(config: &mut ConfigFile, patch: &Value) -> Value {
             "enabled",
             "host",
             "brightness",
-            "effect",
             "matrixHost",
-            "matrixEffect",
             "matrixIdleMode",
             "matrixIdleColor",
             "matrixSerpentine",
@@ -1999,9 +1997,9 @@ mod tests {
         assert_eq!(wled["enabled"], json!(true));
         assert_eq!(wled["host"], json!("192.168.1.50"));
         assert_eq!(wled["brightness"], json!(100));
-        assert_eq!(wled["effect"], json!(0));
         assert_eq!(wled["durationMs"], json!(300));
         assert!(wled.get("unknown").is_none());
+        assert!(wled.get("effect").is_none());
     }
 
     #[test]
@@ -2050,9 +2048,7 @@ mod tests {
                 "enabled": false,
                 "host": "",
                 "brightness": 80,
-                "effect": 0,
                 "matrixHost": "",
-                "matrixEffect": 0,
                 "speed": 128,
                 "intensity": 128,
                 "durationMs": 3000,

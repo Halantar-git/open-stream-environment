@@ -1073,15 +1073,9 @@
             <label><span data-i18n="settings.wledBrightness">Яркость</span>: <span id="wledBrightnessValue">80%</span></label>
             <input type="range" id="wledBrightness" min="0" max="100" step="1" value="80" />
           </div>
-          <div class="properties__row">
-            <div class="md-field">
-              <label data-i18n="settings.wledStripEffect">Эффект ленты</label>
-              <select id="wledEffect"></select>
-            </div>
-            <div class="md-field">
-              <label data-i18n="settings.wledDuration">Вспышка, мс</label>
-              <input type="number" id="wledDuration" min="300" max="30000" step="100" value="3000" />
-            </div>
+          <div class="md-field">
+            <label data-i18n="settings.wledDuration">Вспышка, мс</label>
+            <input type="number" id="wledDuration" min="300" max="30000" step="100" value="3000" />
           </div>
           <div class="settings__actions">
             <button class="md-button md-button--tonal" id="wledTestBtn" data-i18n="settings.wledTest">Проверить</button>
@@ -1096,10 +1090,6 @@
             <label data-i18n="settings.wledMatrixHost">Адрес матрицы</label>
             <input type="text" id="wledMatrixHost" placeholder="192.168.1.51" spellcheck="false" autocomplete="off" />
             <span class="md-field__hint" data-i18n="settings.wledMatrixHostHint">Отдельное устройство WLED с матрицей; пусто — матрица не подключена, вспышки идут только ленте.</span>
-          </div>
-          <div class="md-field">
-            <label data-i18n="settings.wledMatrixEffect">Эффект матрицы</label>
-            <select id="wledMatrixEffect"></select>
           </div>
           <div class="md-field">
             <label data-i18n="settings.wledMatrixIdleMode">Экран в покое</label>
@@ -1126,17 +1116,7 @@
           </div>
           <p class="settings__desc" id="wledDeviceInfo"></p>
           <p class="settings__desc" id="wledMatrixDeviceInfo"></p>
-          <p class="settings__desc" data-i18n="settings.wledMatrixHint">Лента и матрица проверяются по /json/info: строки выше показывают подсоединённые устройства. Для 2D-эффектов (помечены в списке) задаются скорость и интенсивность, а палитра вспышки собирается из цветов события; после вспышки прежние параметры сегмента возвращаются.</p>
-          <div class="properties__row">
-            <div class="md-field">
-              <label data-i18n="settings.wledSpeed">Скорость (0–255)</label>
-              <input type="number" id="wledSpeed" min="0" max="255" step="1" value="128" />
-            </div>
-            <div class="md-field">
-              <label data-i18n="settings.wledIntensity">Интенсивность (0–255)</label>
-              <input type="number" id="wledIntensity" min="0" max="255" step="1" value="128" />
-            </div>
-          </div>
+          <p class="settings__desc" data-i18n="settings.wledMatrixHint">Лента и матрица проверяются по /json/info: строки выше показывают подсоединённые устройства. Вспышки идут сплошным цветом события, а палитра на время вспышки собирается из его цветов; после вспышки возвращается состояние покоя.</p>
           <div class="settings__subhead">
             <h3 data-i18n="settings.wledGoal">Лента цели доната</h3>
           </div>
@@ -1339,7 +1319,6 @@
   <div class="widget-tooltip" id="widgetTooltip" role="tooltip" hidden></div>
 
   <script src="../shared/events.js"></script>
-  <script src="../shared/wled-effects.js"></script>
   <script src="../shared/guest-protocol.js"></script>
   <script src="../shared/mic-frame.js"></script>
   <script src="../shared/camera-frame.js"></script>

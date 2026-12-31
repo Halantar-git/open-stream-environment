@@ -53,7 +53,7 @@ export function createStateManager() {
     obsScenes: [],
     obs: { enabled: false, host: "127.0.0.1", port: 4455, password: "", sceneMap: { main: "", start: "", brb: "", talk: "", guests: "", end: "", wheel: "", video: "", poll: "" } },
     soundboard: { enabled: true, volume: 0.8, queueMode: false, sounds: [] },
-    wled: { enabled: false, host: "", brightness: 80, effect: 0, matrixHost: "", matrixEffect: 0, speed: 128, intensity: 128, durationMs: 3000, effects: [], commands: [] },
+    wled: { enabled: false, host: "", brightness: 80, matrixHost: "", speed: 128, intensity: 128, durationMs: 3000, effects: [], commands: [] },
     donationMedia: { enabled: true, volume: 0.8, rules: [] },
     twitchRewards: [],
     tts: { enabled: true, volume: 0.9, rate: 1, lang: "ru-RU", voice: "" },
