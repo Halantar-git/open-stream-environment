@@ -491,7 +491,7 @@
     "wledMatrixHost": "Matrix address",
     "wledMatrixHostHint": "A separate WLED device with a matrix; empty — the matrix is not connected and flashes go only to the strip.",
     "wledMatrixEffect": "Matrix effect",
-    "wledMatrixHint": "The strip and the matrix are checked via /json/info: the lines above show the connected devices. The matrix has its own address and effect, while speed and intensity are shared; during a flash the palette comes from the event color and the previous segment settings are restored afterwards.",
+    "wledMatrixHint": "The strip and the matrix are checked via /json/info: the lines above show the connected devices. The matrix has its own address and effect, while speed and intensity are shared; during a flash the palette comes from the event color, and between flashes the devices stay dark while OSE controls them.",
     "wledSpeed": "Speed (0–255)",
     "wledIntensity": "Intensity (0–255)",
     "wledDeviceUnknown": "Device not checked yet",
@@ -2231,10 +2231,11 @@
       "title": "WLED",
       "p1": "Addressable WLED lighting on your local network: on stream events the strip flashes in the event color and returns to its previous state after the set time. The WLED chip in the card and in the status bar shows the strip connection: connected, error, not configured or disabled.",
       "p2": "Set the device address (e.g. 192.168.1.50 or wled.local), turn the integration on, and adjust brightness, an effect from the full embedded WLED list (the number in parentheses is the fx value sent to the firmware) and flash duration in milliseconds. The list comes from WLED 16.1: unavailable effects won't run on an older firmware, while a saved number outside the list stays as a separate entry. The Test button in the card and remote sends a white flash and reports the result, while the Debug panel has a white flash and the main event colors — without an alert card or queue.",
-      "p3": "Colors: donation — gold, follow — green, sub — purple, gift — pink, bits — orange, raid — cyan, Hype Train — aqua, reward — violet, wheel and giveaway — yellow. A new alert overrides the previous flash and pushes the restore time, while manual on/off from the remote cancels the restore.",
+      "p3": "Colors: donation — gold, follow — green, sub — purple, gift — pink, bits — orange, raid — cyan, Hype Train — aqua, reward — violet, wheel and giveaway — yellow. A new alert overrides the previous flash and pushes the restore time, while manual on/off from the remote sets the resting state: on shows the original look, off turns the strip dark.",
       "p4": "All communication with the strip happens on the app server: the browser and overlay never need the device address, so lighting works even when the overlay is open on another computer.",
       "p5": "Custom effects are presets of color + brightness + firmware effect + duration that you can test with the ▶ button and bind to a channel points reward. A command matches the reward name case-insensitively: on redemption the strip runs the selected effect instead of the generic reward color. Deleting an effect also removes the commands that referenced it.",
-      "p6": "The matrix can be connected as a separate WLED device in the Matrix address line: it has its own effect (2D effects are marked in the list), while speed and intensity are shared with the strip. The status lines show the strip and the matrix separately; matrix dimensions come from /json/info. During a flash the palette comes from the event color and the previous segment settings are restored afterwards."
+      "p6": "The matrix can be connected as a separate WLED device in the Matrix address line: it has its own effect (2D effects are marked in the list), while speed and intensity are shared with the strip. The status lines show the strip and the matrix separately; matrix dimensions come from /json/info. During a flash the palette comes from the event color and the previous segment settings are restored afterwards.",
+      "p7": "While the integration is on and the device responds, OSE takes it over: it remembers the original state and keeps the strip and matrix dark between flashes. The original look is restored when the integration is turned off, the address is changed or cleared, or the app closes."
     },
     "soundboard": {
       "title": "Soundboard",

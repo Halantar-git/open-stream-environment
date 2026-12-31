@@ -176,6 +176,9 @@ pub struct Diagnostics {
     /// Что WLED сообщает о себе в `/json/info` по каждому устройству:
     /// `{ strip: {...}, matrix: {...} }`. Под `Arc`: заполняется из фоновой задачи.
     wled_devices: Arc<Mutex<Value>>,
+    /// Адреса, которые работники WLED уже забрали под управление: по их смене
+    /// старое устройство освобождается и получает вид пользователя обратно.
+    wled_bases: Mutex<WledBases>,
     /// Очередь алертов: одна на приложение, отдаёт алерты по одному.
     alert_queue: Arc<AlertQueue>,
     /// Целевая сцена, куда вернуться после заставки (пока играет видео).
@@ -439,6 +442,7 @@ impl Diagnostics {
             wled_matrix,
             wled_statuses,
             wled_devices,
+            wled_bases: Mutex::new(WledBases::default()),
             alert_queue,
             pending_video: Mutex::new(None),
             donatex_music_now: Mutex::new(None),
@@ -1551,6 +1555,8 @@ impl Diagnostics {
     pub fn refresh_wled_status(&self) {
         let config = self.wled_config();
         if !config.enabled {
+            // Интеграцию выключили — устройства возвращаются к виду пользователя.
+            self.sync_wled_bases(None, None);
             {
                 let mut statuses = self
                     .wled_statuses
@@ -1574,6 +1580,7 @@ impl Diagnostics {
         }
         let strip = wled::base_url(&config.host);
         let matrix = wled::base_url(&config.matrix_host);
+        self.sync_wled_bases(strip.clone(), matrix.clone());
         {
             let mut statuses = self
                 .wled_statuses
@@ -1614,6 +1621,44 @@ impl Diagnostics {
         if let Some(base) = matrix {
             self.wled_matrix.probe(base);
         }
+    }
+
+    /// Освободить устройство, если его адрес сменился или пропал: работник
+    /// вернёт исходное состояние старому адресу.
+    fn sync_wled_bases(&self, strip: Option<String>, matrix: Option<String>) {
+        let mut bases = self
+            .wled_bases
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if bases.strip != strip {
+            self.wled.release(None);
+            bases.strip = strip;
+        }
+        if bases.matrix != matrix {
+            self.wled_matrix.release(None);
+            bases.matrix = matrix;
+        }
+    }
+
+    /// Вернуть обоим устройствам исходное состояние пользователя при выходе.
+    /// Ждём недолго: закрытие приложения не должно висеть на недоступной ленте.
+    pub fn release_wled(&self) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.wled.release(Some(tx.clone()));
+        self.wled_matrix.release(Some(tx));
+        let deadline = std::time::Instant::now() + Duration::from_millis(1500);
+        for _ in 0..2 {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() || rx.recv_timeout(left).is_err() {
+                break;
+            }
+        }
+        let mut bases = self
+            .wled_bases
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        bases.strip = None;
+        bases.matrix = None;
     }
 
     fn wled_flash(&self, color: [u8; 3], reply: Option<oneshot::Sender<Result<(), String>>>) {
@@ -3344,6 +3389,13 @@ struct WledStatuses {
     strip: Option<String>,
     matrix: Option<String>,
     last: Option<String>,
+}
+
+/// Адреса, которые работники WLED уже забрали под управление.
+#[derive(Default, PartialEq)]
+struct WledBases {
+    strip: Option<String>,
+    matrix: Option<String>,
 }
 
 fn combined_wled_status(statuses: &WledStatuses) -> &'static str {

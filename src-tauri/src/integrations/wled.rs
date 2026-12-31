@@ -26,8 +26,10 @@
 //!
 //! Вспышки идут через одного работника: у WLED нет очереди, а быстрое
 //! следование алертов не должно возвращать ленту к цвету предыдущей вспышки.
-//! Работник хранит исходное состояние (`baseline`) и держит только последнюю
-//! вспышку — новая просто сдвигает время возврата.
+//! Пока OSE подключён к устройству, он забирает его под своё управление:
+//! один раз запоминает исходное состояние пользователя (`Ownership`), гасит
+//! устройство между вспышками и возвращает исходное состояние, когда
+//! интеграцию выключают, меняют адрес или приложение закрывается.
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -545,7 +547,32 @@ pub type StatusFn = Arc<dyn Fn(&str, &str) + Send + Sync>;
 /// размеры матрицы (или пустые поля, если устройство не опрошено).
 pub type DeviceFn = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
-/// Задача работнику: вспышка, ручное вкл/выкл или проверка связи.
+/// Устройство, которое OSE забрал под управление: адрес, исходное состояние
+/// пользователя и то, каким устройство должно быть в покое между вспышками.
+struct Ownership {
+    base: String,
+    /// Состояние `/json/state` до того, как OSE к нему прикоснулся.
+    state: Value,
+    /// Ручное вкл/выкл: `true` — в покое показываем исходный вид пользователя,
+    /// `false` — гасим устройство.
+    rest_on: bool,
+}
+
+/// Что слать устройству в покое между вспышками: погашено или исходный вид
+/// пользователя, если его включили руками с пульта или панели.
+pub fn idle_payload(state: &Value, rest_on: bool) -> Value {
+    if !rest_on {
+        return json!({ "on": false });
+    }
+    let mut payload = restore_payload(state);
+    if let Value::Object(map) = &mut payload {
+        map.insert("on".to_string(), Value::Bool(true));
+    }
+    payload
+}
+
+/// Задача работнику: вспышка, ручное вкл/выкл, проверка связи или возврат
+/// исходного состояния пользователю.
 enum WledTask {
     Flash(FlashRequest),
     Power {
@@ -555,6 +582,9 @@ enum WledTask {
     },
     Probe {
         base: String,
+    },
+    Release {
+        done: Option<std::sync::mpsc::Sender<()>>,
     },
 }
 
@@ -568,7 +598,7 @@ impl WledHandle {
     pub fn spawn(spawn: SpawnFn, status: StatusFn, device: DeviceFn) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<WledTask>();
         (spawn)(Box::pin(async move {
-            let mut baseline: Option<(String, Value)> = None;
+            let mut owner: Option<Ownership> = None;
             let mut restore_at: Option<tokio::time::Instant> = None;
 
             loop {
@@ -576,10 +606,16 @@ impl WledHandle {
                     .unwrap_or_else(|| tokio::time::Instant::now() + Duration::from_secs(3600));
                 tokio::select! {
                     command = rx.recv() => {
-                        let Some(command) = command else { break; };
+                        let Some(command) = command else {
+                            release_owner(&mut owner).await;
+                            break;
+                        };
                         match command {
                             WledTask::Flash(request) => {
-                                let result = apply_flash(&request, &mut baseline).await;
+                                let result = match take_ownership(&mut owner, &request.base).await {
+                                    Ok(()) => apply_flash(&request).await,
+                                    Err(error) => Err(error),
+                                };
                                 let ok = result.is_ok();
                                 status(&request.base, if ok { "connected" } else { "error" });
                                 if let Some(reply) = request.reply {
@@ -590,14 +626,31 @@ impl WledHandle {
                                         tokio::time::Instant::now()
                                             + Duration::from_millis(request.duration_ms),
                                     );
+                                } else if let Some(ownership) = owner.as_ref() {
+                                    // Устройство всё равно под управлением OSE —
+                                    // неудачная вспышка не повод оставлять чужой вид.
+                                    let _ = post_state(
+                                        &ownership.base,
+                                        &idle_payload(&ownership.state, ownership.rest_on),
+                                    )
+                                    .await;
                                 }
                             }
                             WledTask::Power { base, on, reply } => {
-                                // Ручное вкл/выкл отменяет возврат после вспышки:
-                                // человек только что сказал, что хочет видеть на
-                                // ленте, и старый baseline спорил бы с ним.
-                                cancel_restore(&mut baseline, &mut restore_at, &base).await;
-                                let result = set_power(&base, on).await;
+                                // Ручное вкл/выкл — это состояние покоя: после
+                                // вспышки возвращаемся к нему, а не к выключенному.
+                                restore_at = None;
+                                let result = match owner.as_mut() {
+                                    Some(ownership) if ownership.base == base => {
+                                        ownership.rest_on = on;
+                                        post_state(
+                                            &base,
+                                            &idle_payload(&ownership.state, ownership.rest_on),
+                                        )
+                                        .await
+                                    }
+                                    _ => set_power(&base, on).await,
+                                };
                                 status(&base, if result.is_ok() { "connected" } else { "error" });
                                 if let Some(reply) = reply {
                                     let _ = reply.send(result);
@@ -608,16 +661,42 @@ impl WledHandle {
                                 match fetch_info(&base).await {
                                     Ok(info) => {
                                         device(&base, device_info_from_info(&info));
+                                        // Успешная проверка — повод забрать устройство:
+                                        // запоминаем исходное состояние и гасим ленту
+                                        // до первой вспышки.
+                                        if take_ownership(&mut owner, &base).await.is_ok() {
+                                            if let Some(ownership) = owner.as_ref() {
+                                                let _ = post_state(
+                                                    &base,
+                                                    &idle_payload(
+                                                        &ownership.state,
+                                                        ownership.rest_on,
+                                                    ),
+                                                )
+                                                .await;
+                                            }
+                                        }
                                         status(&base, "connected");
                                     }
                                     Err(_) => status(&base, "error"),
                                 }
                             }
+                            WledTask::Release { done } => {
+                                restore_at = None;
+                                release_owner(&mut owner).await;
+                                if let Some(done) = done {
+                                    let _ = done.send(());
+                                }
+                            }
                         }
                     }
                     _ = tokio::time::sleep_until(deadline), if restore_at.is_some() => {
-                        if let Some((base, state)) = baseline.take() {
-                            let _ = post_state(&base, &restore_payload(&state)).await;
+                        if let Some(ownership) = owner.as_ref() {
+                            let _ = post_state(
+                                &ownership.base,
+                                &idle_payload(&ownership.state, ownership.rest_on),
+                            )
+                            .await;
                         }
                         restore_at = None;
                     }
@@ -640,45 +719,47 @@ impl WledHandle {
         let _ = self.tx.send(WledTask::Power { base, on, reply });
     }
 
-    /// Проверить доступность ленты, не меняя её состояние.
+    /// Проверить доступность ленты и забрать её под управление OSE.
     pub fn probe(&self, base: String) {
         let _ = self.tx.send(WledTask::Probe { base });
     }
-}
 
-/// Снять ожидание возврата: чужому устройству вернуть его состояние, а для
-/// текущего просто забыть baseline — следующая вспышка снимет новое состояние.
-async fn cancel_restore(
-    baseline: &mut Option<(String, Value)>,
-    restore_at: &mut Option<tokio::time::Instant>,
-    base: &str,
-) {
-    if let Some((old_base, state)) = baseline.take() {
-        if old_base != base {
-            let _ = post_state(&old_base, &restore_payload(&state)).await;
-        }
+    /// Вернуть устройству исходное состояние пользователя. `done` приходит,
+    /// когда запрос отработал (или устройство уже не под управлением).
+    pub fn release(&self, done: Option<std::sync::mpsc::Sender<()>>) {
+        let _ = self.tx.send(WledTask::Release { done });
     }
-    *restore_at = None;
 }
 
-async fn apply_flash(
-    request: &FlashRequest,
-    baseline: &mut Option<(String, Value)>,
-) -> Result<(), String> {
-    let same_host = baseline
+/// Забрать устройство: чужое сначала освободить, у нового запомнить исходное
+/// состояние. Повторный вызов для того же адреса ничего не меняет — иначе
+/// исходным стало бы уже погашенное OSE состояние.
+async fn take_ownership(owner: &mut Option<Ownership>, base: &str) -> Result<(), String> {
+    if owner
         .as_ref()
-        .map(|(base, _)| base == &request.base)
-        .unwrap_or(false);
-    if !same_host {
-        // Адрес сменили — старое состояние возвращаем старому устройству,
-        // чтобы не оставить его навсегда в цвете вспышки.
-        if let Some((base, state)) = baseline.take() {
-            let _ = post_state(&base, &restore_payload(&state)).await;
-        }
-        let state = fetch_state(&request.base).await?;
-        *baseline = Some((request.base.clone(), state));
+        .map(|ownership| ownership.base == base)
+        .unwrap_or(false)
+    {
+        return Ok(());
     }
+    release_owner(owner).await;
+    let state = fetch_state(base).await?;
+    *owner = Some(Ownership {
+        base: base.to_string(),
+        state,
+        rest_on: false,
+    });
+    Ok(())
+}
 
+/// Вернуть исходное состояние и забыть устройство.
+async fn release_owner(owner: &mut Option<Ownership>) {
+    if let Some(ownership) = owner.take() {
+        let _ = post_state(&ownership.base, &restore_payload(&ownership.state)).await;
+    }
+}
+
+async fn apply_flash(request: &FlashRequest) -> Result<(), String> {
     let payload = flash_payload(
         request.color,
         request.brightness,
@@ -686,15 +767,7 @@ async fn apply_flash(
         request.speed,
         request.intensity,
     );
-    if let Err(error) = post_state(&request.base, &payload).await {
-        // Неудачная вспышка не должна закреплять базовое состояние: иначе
-        // следующая попытка считала бы базой чужой цвет.
-        if !same_host {
-            *baseline = None;
-        }
-        return Err(error);
-    }
-    Ok(())
+    post_state(&request.base, &payload).await
 }
 
 #[cfg(test)]
@@ -822,6 +895,25 @@ mod tests {
         assert!(restore.get("lor").is_none());
         assert_eq!(restore["seg"][0]["fx"], json!(2));
         assert!(restore["seg"][0].get("start").is_none());
+    }
+
+    #[test]
+    fn idle_between_flashes_is_dark_or_the_users_look_when_rest_is_on() {
+        let user_state = json!({
+            "on": false,
+            "bri": 150,
+            "seg": [{ "id": 0, "col": [[10, 20, 30], [0, 0, 0], [0, 0, 0]], "fx": 2 }],
+        });
+        assert_eq!(idle_payload(&user_state, false), json!({ "on": false }));
+
+        let on = idle_payload(&user_state, true);
+        assert_eq!(on["on"], json!(true));
+        assert_eq!(on["bri"], json!(150));
+        assert_eq!(on["seg"][0]["fx"], json!(2));
+
+        let user_on = json!({ "on": true, "bri": 90, "seg": [{ "id": 0, "fx": 5 }] });
+        assert_eq!(idle_payload(&user_on, false), json!({ "on": false }));
+        assert_eq!(idle_payload(&user_on, true)["on"], json!(true));
     }
 
     #[test]

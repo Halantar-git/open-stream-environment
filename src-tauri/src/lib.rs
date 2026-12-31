@@ -364,6 +364,7 @@ pub fn run() {
                 .unwrap_or_else(|error| error.into_inner())
                 .as_ref()
             {
+                diagnostics.release_wled();
                 diagnostics.end_stream_session();
             }
         }
