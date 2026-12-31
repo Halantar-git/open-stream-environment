@@ -1075,8 +1075,8 @@
           </div>
           <div class="properties__row">
             <div class="md-field">
-              <label data-i18n="settings.wledEffect">Эффект WLED (0 — Solid)</label>
-              <input type="number" id="wledEffect" min="0" max="255" step="1" value="0" />
+              <label data-i18n="settings.wledEffect">Эффект</label>
+              <select id="wledEffect"></select>
             </div>
             <div class="md-field">
               <label data-i18n="settings.wledDuration">Вспышка, мс</label>
@@ -1235,6 +1235,7 @@
   <div class="widget-tooltip" id="widgetTooltip" role="tooltip" hidden></div>
 
   <script src="../shared/events.js"></script>
+  <script src="../shared/wled-effects.js"></script>
   <script src="../shared/guest-protocol.js"></script>
   <script src="../shared/mic-frame.js"></script>
   <script src="../shared/camera-frame.js"></script>

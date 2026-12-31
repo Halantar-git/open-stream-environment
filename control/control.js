@@ -235,6 +235,7 @@ const { EVENT_TYPES } = window.SharedEvents;
   const wledDurationInput = document.getElementById("wledDuration");
   const wledTestBtn = document.getElementById("wledTestBtn");
   const wledStatusEl = document.getElementById("wledStatus");
+  const wledEffects = (window.SharedWledEffects && window.SharedWledEffects.WLED_EFFECTS) || [];
   const obsHostInput = document.getElementById("obsHost");
   const obsPortInput = document.getElementById("obsPort");
   const obsPasswordInput = document.getElementById("obsPassword");
@@ -687,7 +688,7 @@ const { EVENT_TYPES } = window.SharedEvents;
         wledBrightness.value = wledBri;
         if (wledBrightnessValue) wledBrightnessValue.textContent = `${wledBri}%`;
       }
-      if (wledEffectInput) wledEffectInput.value = state.wled.effect ?? 0;
+      if (wledEffectInput) renderWledEffectOptions(state.wled.effect ?? 0);
       if (wledDurationInput) wledDurationInput.value = state.wled.durationMs ?? 3000;
     }
     if (state.donationMedia) {
@@ -1259,6 +1260,35 @@ const { EVENT_TYPES } = window.SharedEvents;
 
   function sendWledConfig(patch) {
     send(EVENT_TYPES.CMD_SET_WLED_CONFIG, { config: patch });
+  }
+
+  // Список эффектов WLED ведётся по номерам `fx`: встроенные берутся из
+  // shared/wled-effects.js, а сохранённый номер вне списка (другая прошивка,
+  // юзермод) показывается отдельной строкой, чтобы не потерять выбор.
+  function renderWledEffectOptions(current) {
+    if (!wledEffectInput) return;
+    const effect = Number.isFinite(Number(current)) ? Math.round(Number(current)) : 0;
+    if (!wledEffectInput.options.length) {
+      wledEffects.forEach(([id, name]) => {
+        const option = document.createElement("option");
+        option.value = String(id);
+        option.textContent = `${name} (${id})`;
+        wledEffectInput.appendChild(option);
+      });
+    }
+    let custom = wledEffectInput.querySelector('option[data-custom="1"]');
+    if (!wledEffects.some(([id]) => id === effect)) {
+      if (!custom) {
+        custom = document.createElement("option");
+        custom.dataset.custom = "1";
+        wledEffectInput.appendChild(custom);
+      }
+      custom.value = String(effect);
+      custom.textContent = t("settings.wledEffectCustom", { id: effect });
+    } else if (custom) {
+      custom.remove();
+    }
+    if (wledEffectInput.value !== String(effect)) wledEffectInput.value = String(effect);
   }
 
   function sendDonationMediaConfig(patch) {
