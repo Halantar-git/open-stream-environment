@@ -238,6 +238,9 @@ const { EVENT_TYPES } = window.SharedEvents;
   const wledMatrixIdleColorInput = document.getElementById("wledMatrixIdleColor");
   const wledMatrixSerpentineInput = document.getElementById("wledMatrixSerpentine");
   const wledMatrixEventTextInput = document.getElementById("wledMatrixEventText");
+  const wledGoalHostInput = document.getElementById("wledGoalHost");
+  const wledGoalColorInput = document.getElementById("wledGoalColor");
+  const wledGoalDeviceInfo = document.getElementById("wledGoalDeviceInfo");
   const wledDurationInput = document.getElementById("wledDuration");
   const wledTestBtn = document.getElementById("wledTestBtn");
   const wledStripOnBtn = document.getElementById("wledStripOnBtn");
@@ -731,6 +734,13 @@ const { EVENT_TYPES } = window.SharedEvents;
       }
       if (wledMatrixEventTextInput) {
         wledMatrixEventTextInput.checked = state.wled.matrixEventText !== false;
+      }
+      if (wledGoalHostInput && document.activeElement !== wledGoalHostInput) {
+        wledGoalHostInput.value = state.wled.goalHost || "";
+      }
+      if (wledGoalColorInput) {
+        const goalColor = String(state.wled.goalColor || "");
+        wledGoalColorInput.value = /^#[0-9a-f]{6}$/i.test(goalColor) ? goalColor : "#ffc107";
       }
       renderWledDevice();
       renderWledEffects();
@@ -1338,6 +1348,11 @@ const { EVENT_TYPES } = window.SharedEvents;
       wledMatrixDeviceInfo.textContent = (wled.matrixHost || "").trim()
         ? wledDeviceLine(devices.matrix, true)
         : t("settings.wledDeviceMatrixOff");
+    }
+    if (wledGoalDeviceInfo) {
+      wledGoalDeviceInfo.textContent = (wled.goalHost || "").trim()
+        ? wledDeviceLine(devices.goal, false)
+        : t("settings.wledGoalOff");
     }
   }
 
@@ -2673,6 +2688,16 @@ const { EVENT_TYPES } = window.SharedEvents;
   if (wledMatrixEventTextInput) {
     wledMatrixEventTextInput.addEventListener("change", () =>
       sendWledConfig({ matrixEventText: wledMatrixEventTextInput.checked })
+    );
+  }
+  if (wledGoalHostInput) {
+    wledGoalHostInput.addEventListener("change", () =>
+      sendWledConfig({ goalHost: wledGoalHostInput.value.trim() })
+    );
+  }
+  if (wledGoalColorInput) {
+    wledGoalColorInput.addEventListener("change", () =>
+      sendWledConfig({ goalColor: wledGoalColorInput.value })
     );
   }
   if (wledDurationInput) {

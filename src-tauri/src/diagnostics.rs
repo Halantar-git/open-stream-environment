@@ -171,6 +171,8 @@ pub struct Diagnostics {
     /// Второе устройство WLED — матрица; пустой адрес в настройках означает,
     /// что она не подключена.
     wled_matrix: WledHandle,
+    /// Третье устройство WLED — отдельная лента для шкалы цели доната.
+    wled_goal: WledHandle,
     /// Статусы обоих устройств и общий статус службы.
     wled_statuses: Arc<Mutex<WledStatuses>>,
     /// Что WLED сообщает о себе в `/json/info` по каждому устройству:
@@ -366,13 +368,24 @@ impl Diagnostics {
         let wled_devices = Arc::new(Mutex::new(wled::empty_devices_info()));
         let wled = WledHandle::spawn(
             spawn_task(),
-            wled_status_callback(&config, &wled_statuses, &runtime, &clients, false),
-            wled_device_callback(&config, &wled_devices, &clients, false),
+            wled_status_callback(&config, &wled_statuses, &runtime, &clients, WledRole::Strip),
+            wled_device_callback(&config, &wled_devices, &clients, WledRole::Strip),
         );
         let wled_matrix = WledHandle::spawn(
             spawn_task(),
-            wled_status_callback(&config, &wled_statuses, &runtime, &clients, true),
-            wled_device_callback(&config, &wled_devices, &clients, true),
+            wled_status_callback(
+                &config,
+                &wled_statuses,
+                &runtime,
+                &clients,
+                WledRole::Matrix,
+            ),
+            wled_device_callback(&config, &wled_devices, &clients, WledRole::Matrix),
+        );
+        let wled_goal = WledHandle::spawn(
+            spawn_task(),
+            wled_status_callback(&config, &wled_statuses, &runtime, &clients, WledRole::Goal),
+            wled_device_callback(&config, &wled_devices, &clients, WledRole::Goal),
         );
         let wheel = WheelCycle::new(
             Arc::clone(&runtime),
@@ -440,6 +453,7 @@ impl Diagnostics {
             obs,
             wled,
             wled_matrix,
+            wled_goal,
             wled_statuses,
             wled_devices,
             wled_bases: Mutex::new(WledBases::default()),
@@ -957,6 +971,7 @@ impl Diagnostics {
             obs: Arc::clone(&self.obs),
             wled: self.wled.clone(),
             wled_matrix: self.wled_matrix.clone(),
+            wled_goal: self.wled_goal.clone(),
             database: Arc::clone(&self.database),
             chat_bot: Arc::clone(&self.chat_bot),
             remote_scene: Arc::clone(&self.remote_scene),
@@ -1558,7 +1573,7 @@ impl Diagnostics {
         let config = self.wled_config();
         if !config.enabled {
             // Интеграцию выключили — устройства возвращаются к виду пользователя.
-            self.sync_wled_bases(None, None);
+            self.sync_wled_bases(None, None, None);
             {
                 let mut statuses = self
                     .wled_statuses
@@ -1566,6 +1581,7 @@ impl Diagnostics {
                     .unwrap_or_else(|error| error.into_inner());
                 statuses.strip = None;
                 statuses.matrix = None;
+                statuses.goal = None;
             }
             store_wled_devices(
                 &self.wled_devices,
@@ -1582,7 +1598,8 @@ impl Diagnostics {
         }
         let strip = wled::base_url(&config.host);
         let matrix = wled::base_url(&config.matrix_host);
-        self.sync_wled_bases(strip.clone(), matrix.clone());
+        let goal = wled::base_url(&config.goal_host);
+        self.sync_wled_bases(strip.clone(), matrix.clone(), goal.clone());
         {
             let mut statuses = self
                 .wled_statuses
@@ -1590,6 +1607,7 @@ impl Diagnostics {
                 .unwrap_or_else(|error| error.into_inner());
             statuses.strip = strip.as_ref().map(|_| "connecting".to_string());
             statuses.matrix = matrix.as_ref().map(|_| "connecting".to_string());
+            statuses.goal = goal.as_ref().map(|_| "connecting".to_string());
         }
         // Устройство без адреса теряет старые сведения о себе.
         let devices = {
@@ -1603,6 +1621,9 @@ impl Diagnostics {
                 }
                 if matrix.is_none() {
                     map.insert("matrix".to_string(), wled::empty_device_info());
+                }
+                if goal.is_none() {
+                    map.insert("goal".to_string(), wled::empty_device_info());
                 }
             }
             guard.clone()
@@ -1623,7 +1644,11 @@ impl Diagnostics {
         if let Some(base) = matrix {
             self.wled_matrix.probe(base);
         }
+        if let Some(base) = goal {
+            self.wled_goal.probe(base);
+        }
         self.sync_wled_matrix_idle(&config);
+        self.sync_wled_goal();
     }
 
     /// Передать матрице текущее число фолловеров: при включённом экране
@@ -1642,9 +1667,14 @@ impl Diagnostics {
         }
     }
 
+    /// Передать ленте цели доната текущую долю сбора.
+    pub fn sync_wled_goal(&self) {
+        sync_wled_goal_progress(&self.config, &self.wled_goal);
+    }
+
     /// Освободить устройство, если его адрес сменился или пропал: работник
     /// вернёт исходное состояние старому адресу.
-    fn sync_wled_bases(&self, strip: Option<String>, matrix: Option<String>) {
+    fn sync_wled_bases(&self, strip: Option<String>, matrix: Option<String>, goal: Option<String>) {
         let mut bases = self
             .wled_bases
             .lock()
@@ -1657,16 +1687,21 @@ impl Diagnostics {
             self.wled_matrix.release(None);
             bases.matrix = matrix;
         }
+        if bases.goal != goal {
+            self.wled_goal.release(None);
+            bases.goal = goal;
+        }
     }
 
-    /// Вернуть обоим устройствам исходное состояние пользователя при выходе.
+    /// Вернуть всем устройствам исходное состояние пользователя при выходе.
     /// Ждём недолго: закрытие приложения не должно висеть на недоступной ленте.
     pub fn release_wled(&self) {
         let (tx, rx) = std::sync::mpsc::channel();
         self.wled.release(Some(tx.clone()));
-        self.wled_matrix.release(Some(tx));
+        self.wled_matrix.release(Some(tx.clone()));
+        self.wled_goal.release(Some(tx));
         let deadline = std::time::Instant::now() + Duration::from_millis(1500);
-        for _ in 0..2 {
+        for _ in 0..3 {
             let left = deadline.saturating_duration_since(std::time::Instant::now());
             if left.is_zero() || rx.recv_timeout(left).is_err() {
                 break;
@@ -1678,6 +1713,7 @@ impl Diagnostics {
             .unwrap_or_else(|error| error.into_inner());
         bases.strip = None;
         bases.matrix = None;
+        bases.goal = None;
     }
 
     fn wled_flash(&self, color: [u8; 3], reply: Option<oneshot::Sender<Result<(), String>>>) {
@@ -3409,6 +3445,7 @@ struct BusContext {
     obs: Arc<ObsClient>,
     wled: WledHandle,
     wled_matrix: WledHandle,
+    wled_goal: WledHandle,
     database: Arc<Database>,
     chat_bot: Arc<ChatBot>,
     remote_scene: Arc<OnceLock<RemoteSceneFn>>,
@@ -3419,12 +3456,21 @@ struct BusContext {
     hype_train: Arc<Mutex<Option<Value>>>,
 }
 
-/// Статусы двух устройств WLED и общий статус службы. `None` у роли — её адрес
+/// Роль устройства WLED: рабочая лента, матрица или лента шкалы цели.
+#[derive(Clone, Copy)]
+enum WledRole {
+    Strip,
+    Matrix,
+    Goal,
+}
+
+/// Статусы трёх устройств WLED и общий статус службы. `None` у роли — её адрес
 /// не задан; общий статус считается по настроенным устройствам.
 #[derive(Default)]
 struct WledStatuses {
     strip: Option<String>,
     matrix: Option<String>,
+    goal: Option<String>,
     last: Option<String>,
 }
 
@@ -3433,6 +3479,7 @@ struct WledStatuses {
 struct WledBases {
     strip: Option<String>,
     matrix: Option<String>,
+    goal: Option<String>,
 }
 
 /// Куда относится ручное вкл/выкл: лента, матрица или оба устройства.
@@ -3445,10 +3492,14 @@ fn normalize_wled_target(target: &str) -> &'static str {
 }
 
 fn combined_wled_status(statuses: &WledStatuses) -> &'static str {
-    let configured: Vec<&str> = [statuses.strip.as_deref(), statuses.matrix.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect();
+    let configured: Vec<&str> = [
+        statuses.strip.as_deref(),
+        statuses.matrix.as_deref(),
+        statuses.goal.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     if configured.is_empty() {
         return "not_configured";
     }
@@ -3481,20 +3532,20 @@ fn publish_wled_status(
     }
 }
 
-/// Обновить статус одной роли (лента/матрица) и пересчитать общий статус.
+/// Обновить статус одной роли (лента/матрица/лента цели) и пересчитать общий статус.
 fn set_wled_role_status(
     statuses: &Arc<Mutex<WledStatuses>>,
     runtime: &Arc<Mutex<Runtime>>,
     clients: &Arc<ClientRegistry>,
-    matrix: bool,
+    role: WledRole,
     status: Option<&str>,
 ) {
     let combined = {
         let mut guard = statuses.lock().unwrap_or_else(|error| error.into_inner());
-        let slot = if matrix {
-            &mut guard.matrix
-        } else {
-            &mut guard.strip
+        let slot = match role {
+            WledRole::Strip => &mut guard.strip,
+            WledRole::Matrix => &mut guard.matrix,
+            WledRole::Goal => &mut guard.goal,
         };
         *slot = status.map(str::to_string);
         combined_wled_status(&guard)
@@ -3504,16 +3555,16 @@ fn set_wled_role_status(
 
 /// Адрес устройства роли по текущим настройкам; выключенная интеграция или
 /// пустой адрес дают `None`.
-fn wled_role_base(config: &Arc<Mutex<ConfigFile>>, matrix: bool) -> Option<String> {
+fn wled_role_base(config: &Arc<Mutex<ConfigFile>>, role: WledRole) -> Option<String> {
     let config = config.lock().unwrap_or_else(|error| error.into_inner());
     let parsed = WledConfig::from_json(config.get("wled").unwrap_or(&Value::Null));
     if !parsed.enabled {
         return None;
     }
-    wled::base_url(if matrix {
-        &parsed.matrix_host
-    } else {
-        &parsed.host
+    wled::base_url(match role {
+        WledRole::Strip => &parsed.host,
+        WledRole::Matrix => &parsed.matrix_host,
+        WledRole::Goal => &parsed.goal_host,
     })
 }
 
@@ -3524,17 +3575,17 @@ fn wled_status_callback(
     statuses: &Arc<Mutex<WledStatuses>>,
     runtime: &Arc<Mutex<Runtime>>,
     clients: &Arc<ClientRegistry>,
-    matrix: bool,
+    role: WledRole,
 ) -> crate::integrations::wled::StatusFn {
     let config = Arc::clone(config);
     let statuses = Arc::clone(statuses);
     let runtime = Arc::clone(runtime);
     let clients = Arc::clone(clients);
     Arc::new(move |base: &str, status: &str| {
-        if wled_role_base(&config, matrix).as_deref() != Some(base) {
+        if wled_role_base(&config, role).as_deref() != Some(base) {
             return;
         }
-        set_wled_role_status(&statuses, &runtime, &clients, matrix, Some(status));
+        set_wled_role_status(&statuses, &runtime, &clients, role, Some(status));
     })
 }
 
@@ -3543,31 +3594,39 @@ fn wled_device_callback(
     config: &Arc<Mutex<ConfigFile>>,
     devices: &Arc<Mutex<Value>>,
     clients: &Arc<ClientRegistry>,
-    matrix: bool,
+    role: WledRole,
 ) -> crate::integrations::wled::DeviceFn {
     let config = Arc::clone(config);
     let devices = Arc::clone(devices);
     let clients = Arc::clone(clients);
     Arc::new(move |base: &str, info: Value| {
-        if wled_role_base(&config, matrix).as_deref() != Some(base) {
+        if wled_role_base(&config, role).as_deref() != Some(base) {
             return;
         }
-        store_wled_device(&devices, &clients, matrix, info);
+        store_wled_device(&devices, &clients, role, info);
     })
 }
 
 /// Сохранить устройство роли и разослать полный кадр `wled_device`, чтобы
-/// панель обновила строки «Лента/Матрица» сразу после проверки.
+/// панель обновила строки «Лента/Матрица/Цель» сразу после проверки.
 fn store_wled_device(
     devices: &Arc<Mutex<Value>>,
     clients: &Arc<ClientRegistry>,
-    matrix: bool,
+    role: WledRole,
     info: Value,
 ) {
     let full = {
         let mut guard = devices.lock().unwrap_or_else(|error| error.into_inner());
         if let Value::Object(map) = &mut *guard {
-            map.insert(if matrix { "matrix" } else { "strip" }.to_string(), info);
+            map.insert(
+                match role {
+                    WledRole::Strip => "strip",
+                    WledRole::Matrix => "matrix",
+                    WledRole::Goal => "goal",
+                }
+                .to_string(),
+                info,
+            );
         }
         guard.clone()
     };
@@ -3792,6 +3851,36 @@ fn sync_wled_matrix_followers(
     }
 }
 
+/// Обновить шкалу цели доната на отдельной ленте WLED: доля current/target
+/// рисуется по DDP, а при отсутствии цели лента гаснет.
+fn sync_wled_goal_progress(config: &Arc<Mutex<ConfigFile>>, goal_handle: &WledHandle) {
+    let (parsed, ratio) = {
+        let config = config.lock().unwrap_or_else(|error| error.into_inner());
+        let parsed = WledConfig::from_json(config.get("wled").unwrap_or(&Value::Null));
+        let goal = config.get("goal").cloned().unwrap_or(Value::Null);
+        let current = goal.get("current").and_then(Value::as_f64).unwrap_or(0.0);
+        let target = goal.get("target").and_then(Value::as_f64).unwrap_or(0.0);
+        let ratio = if target > 0.0 {
+            Some((current / target).clamp(0.0, 1.0) as f32)
+        } else {
+            None
+        };
+        (parsed, ratio)
+    };
+    if !parsed.enabled {
+        return;
+    }
+    let Some(base) = wled::base_url(&parsed.goal_host) else {
+        return;
+    };
+    goal_handle.update_goal_progress(wled::GoalProgressRequest {
+        base,
+        ratio,
+        color: wled::color_from_hex(&parsed.goal_color).unwrap_or(wled::DEFAULT_GOAL_COLOR_RGB),
+        brightness: parsed.brightness,
+    });
+}
+
 /// Свой эффект по команде за баллы канала: цвет, яркость, эффект и длительность
 /// берутся из сохранённой записи `wled.effects`.
 fn flash_wled_effect_for_event(
@@ -3828,6 +3917,7 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
         database,
         wled,
         wled_matrix,
+        wled_goal,
         chat_bot,
         remote_scene,
         notifier,
@@ -3839,7 +3929,9 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
     match kind {
         "alert" => {
             publish_alert_static(&payload, config, queue, clients);
-            apply_alert_side_effects(&payload, config, runtime, database, clients, rates);
+            apply_alert_side_effects(
+                &payload, config, runtime, database, clients, rates, wled_goal,
+            );
             flash_wled_for_alert(&payload, config, wled, wled_matrix);
             // Донат и фолловер — повод поблагодарить в чате, если владелец
             // написал текст в настройках бота.
@@ -3959,7 +4051,8 @@ fn apply_bus_event(event: &Value, ctx: &BusContext) {
                             "target": goal.get("target").cloned().unwrap_or(Value::Null),
                         })),
                     );
-                    broadcast_clients(clients, event_types::GOAL_UPDATE, goal)
+                    broadcast_clients(clients, event_types::GOAL_UPDATE, goal);
+                    sync_wled_goal_progress(config, wled_goal);
                 }
                 None => Logger::new("goal", None).info(
                     "goal update from service ignored",
@@ -4106,6 +4199,7 @@ fn apply_alert_side_effects(
     database: &Arc<Database>,
     clients: &Arc<ClientRegistry>,
     rates: &crate::integrations::exchange_rates::Shared,
+    wled_goal: &WledHandle,
 ) {
     let kind = alert.get("kind").and_then(Value::as_str).unwrap_or("");
     // Колесо и реплика ИИ — только картинка для алертов: в «последние
@@ -4240,6 +4334,7 @@ fn apply_alert_side_effects(
     }
     if let Some(goal) = goal {
         broadcast_clients(clients, event_types::GOAL_UPDATE, goal);
+        sync_wled_goal_progress(config, wled_goal);
     }
     if let Some(top) = top {
         broadcast_clients(clients, event_types::TOP_DONATION_UPDATE, top);

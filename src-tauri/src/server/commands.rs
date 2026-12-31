@@ -267,6 +267,7 @@ pub fn handle_message(
                 Some(&json!({ "patch": payload, "before": before, "after": goal })),
             );
             broadcast(diagnostics, event_types::GOAL_UPDATE, goal);
+            diagnostics.sync_wled_goal();
         }
         event_types::CMD_SET_APP_CONFIG => {
             // Порт меняется на ходу: перепривязка слушателя — дело хоста сервера

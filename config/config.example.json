@@ -76,6 +76,8 @@
     "matrixIdleColor": "#9146ff",
     "matrixSerpentine": true,
     "matrixEventText": true,
+    "goalHost": "",
+    "goalColor": "#ffc107",
     "effects": [],
     "commands": []
   },

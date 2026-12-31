@@ -52,6 +52,8 @@ pub const MAX_COMMANDS: usize = 50;
 pub const DEFAULT_COLOR: [u8; 3] = [255, 255, 255];
 pub const DEFAULT_MATRIX_IDLE_COLOR: &str = "#9146ff";
 pub const DEFAULT_MATRIX_IDLE_COLOR_RGB: [u8; 3] = [0x91, 0x46, 0xff];
+pub const DEFAULT_GOAL_COLOR: &str = "#ffc107";
+pub const DEFAULT_GOAL_COLOR_RGB: [u8; 3] = [255, 193, 7];
 /// Номер эффекта WLED «Scrolling Text»: через него идут бегущая строка события
 /// и статичный экран счётчика фолловеров.
 pub const MATRIX_TEXT_EFFECT: u8 = 122;
@@ -264,6 +266,10 @@ pub struct WledConfig {
     pub matrix_serpentine: bool,
     /// Показывать ли текст события на матрице вместо обычной цветовой вспышки.
     pub matrix_event_text: bool,
+    /// Адрес отдельной ленты для шкалы цели доната: пустой — шкала не выводится.
+    pub goal_host: String,
+    /// Цвет заполнения шкалы цели доната (`#rrggbb`).
+    pub goal_color: String,
     pub effects: Vec<WledEffect>,
     pub commands: Vec<WledCommand>,
 }
@@ -327,6 +333,8 @@ impl WledConfig {
                 .get("matrixEventText")
                 .and_then(Value::as_bool)
                 .unwrap_or(true),
+            goal_host: text_field(value, "goalHost"),
+            goal_color: color_field(value.get("goalColor"), DEFAULT_GOAL_COLOR_RGB),
             effects,
             commands: commands_from_json(value.get("commands")),
         }
@@ -347,6 +355,8 @@ impl WledConfig {
             "matrixIdleColor": self.matrix_idle_color,
             "matrixSerpentine": self.matrix_serpentine,
             "matrixEventText": self.matrix_event_text,
+            "goalHost": self.goal_host,
+            "goalColor": self.goal_color,
             "effects": self.effects.iter().map(WledEffect::to_json).collect::<Vec<_>>(),
             "commands": self.commands.iter().map(WledCommand::to_json).collect::<Vec<_>>(),
         })
@@ -590,6 +600,35 @@ pub fn matrix_dims_from_info(info: &Value) -> Option<(u32, u32)> {
         .and_then(Value::as_u64)
         .filter(|value| *value > 0)?;
     Some((width as u32, height as u32))
+}
+
+/// Число светодиодов ленты из ответа `/json/info`.
+pub fn led_count_from_info(info: &Value) -> Option<u32> {
+    info.pointer("/leds/count")
+        .and_then(Value::as_u64)
+        .filter(|value| *value > 0)
+        .map(|value| value as u32)
+}
+
+/// Кадр шкалы цели на ленте: первые `leds * ratio` светодиодов горят цветом
+/// цели (с учётом яркости), остальные погашены.
+pub fn render_goal_bar(leds: u32, ratio: f32, color: [u8; 3], brightness: u8) -> Vec<u8> {
+    let count = leds as usize;
+    let mut buffer = vec![0u8; count * 3];
+    if count == 0 {
+        return buffer;
+    }
+    let filled = ((ratio.clamp(0.0, 1.0) * count as f32).round() as usize).min(count);
+    let scale = f32::from(brightness.min(100)) / 100.0;
+    let lit = [
+        (f32::from(color[0]) * scale).round() as u8,
+        (f32::from(color[1]) * scale).round() as u8,
+        (f32::from(color[2]) * scale).round() as u8,
+    ];
+    for led in 0..filled {
+        buffer[led * 3..led * 3 + 3].copy_from_slice(&lit);
+    }
+    buffer
 }
 
 /// Пиксельный шрифт 3×5 для цифр: перелистывание разрядов рисует кадры
@@ -937,7 +976,11 @@ pub fn empty_device_info() -> Value {
 
 /// Сведения об обоих устройствах для снимка состояния: лента и матрица отдельно.
 pub fn empty_devices_info() -> Value {
-    json!({ "strip": empty_device_info(), "matrix": empty_device_info() })
+    json!({
+        "strip": empty_device_info(),
+        "matrix": empty_device_info(),
+        "goal": empty_device_info(),
+    })
 }
 
 async fn post_state(base: &str, state: &Value) -> Result<(), String> {
@@ -1013,6 +1056,10 @@ struct DeviceState {
     rest_on: bool,
     /// Размеры матрицы из `/json/info`; без них анимация и DDP не идут.
     matrix: Option<(u32, u32)>,
+    /// Число светодиодов ленты из `/json/info` для шкалы цели доната.
+    leds: Option<u32>,
+    /// Текущая доля шкалы цели: `(доля, цвет, яркость)`.
+    goal: Option<(f32, [u8; 3], u8)>,
     /// Последнее известное число фолловеров для перелистывания разрядов.
     followers: Option<u64>,
     /// Раскладка змейкой у 2D-матриц WS2812B.
@@ -1028,6 +1075,8 @@ impl Default for DeviceState {
             idle_mode: false,
             rest_on: false,
             matrix: None,
+            leds: None,
+            goal: None,
             followers: None,
             serpentine: true,
         }
@@ -1057,6 +1106,15 @@ pub struct MatrixTextRequest {
     pub duration_ms: u64,
 }
 
+/// Шкала цели доната на отдельной ленте: доля сбора рисуется по DDP.
+pub struct GoalProgressRequest {
+    pub base: String,
+    /// Доля сбора 0..1; `None` — цель не задана, шкалу выключаем.
+    pub ratio: Option<f32>,
+    pub color: [u8; 3],
+    pub brightness: u8,
+}
+
 /// Задача работнику: вспышка, ручное вкл/выкл, проверка связи или возврат
 /// исходного состояния пользователю.
 enum WledTask {
@@ -1074,6 +1132,7 @@ enum WledTask {
     },
     MatrixFollowers(MatrixFollowersRequest),
     MatrixText(MatrixTextRequest),
+    GoalProgress(GoalProgressRequest),
 }
 
 /// Работник вспышек: одна очередь на все события.
@@ -1156,9 +1215,10 @@ impl WledHandle {
                             WledTask::Probe { base } => {
                                 status(&base, "connecting");
                                 match fetch_info(&base).await {
-                                    Ok(info) => {
+                                  Ok(info) => {
                                         device(&base, device_info_from_info(&info));
                                         let dims = matrix_dims_from_info(&info);
+                                        let leds = led_count_from_info(&info);
                                         // Успешная проверка — повод забрать устройство:
                                         // запоминаем исходное состояние и гасим ленту
                                         // до первой вспышки.
@@ -1167,7 +1227,14 @@ impl WledHandle {
                                             if let Some((w, h)) = dims {
                                                 entry.matrix = Some((w, h));
                                             }
-                                            apply_idle(&base, entry).await;
+                                            if let Some(count) = leds {
+                                                entry.leds = Some(count);
+                                            }
+                                            if entry.goal.is_some() {
+                                                let _ = draw_goal(&base, entry).await;
+                                            } else {
+                                                apply_idle(&base, entry).await;
+                                            }
                                         }
                                         status(&base, "connected");
                                     }
@@ -1262,6 +1329,21 @@ impl WledHandle {
                                     );
                                 }
                             }
+                            WledTask::GoalProgress(request) => {
+                                let base = request.base.clone();
+                                let _ = ensure_baseline(&mut devices, &base).await;
+                                let device = devices.entry(base.clone()).or_default();
+                                device.goal = request.ratio.map(|ratio| {
+                                    (ratio.clamp(0.0, 1.0), request.color, request.brightness)
+                                });
+                                let result = draw_goal(&base, device).await;
+                                if request.ratio.is_some() {
+                                    status(
+                                        &base,
+                                        if result.is_ok() { "connected" } else { "error" },
+                                    );
+                                }
+                            }
                         }
                     }
                     _ = tokio::time::sleep_until(deadline), if next_restore.is_some() => {
@@ -1319,6 +1401,11 @@ impl WledHandle {
     pub fn matrix_event(&self, request: MatrixTextRequest) {
         let _ = self.tx.send(WledTask::MatrixText(request));
     }
+
+    /// Обновить шкалу цели доната на отдельной ленте.
+    pub fn update_goal_progress(&self, request: GoalProgressRequest) {
+        let _ = self.tx.send(WledTask::GoalProgress(request));
+    }
 }
 
 /// Забрать устройство: запомнить исходное состояние, если ещё не запоминали.
@@ -1341,10 +1428,37 @@ async fn ensure_baseline(
 /// Вернуть исходное состояние и забыть устройство.
 async fn release_device(devices: &mut HashMap<String, DeviceState>, base: &str) {
     if let Some(device) = devices.remove(base) {
+        if device.goal.is_some() {
+            let _ = post_state(base, &json!({ "live": false })).await;
+        }
         if let Some(state) = device.baseline {
             let _ = post_state(base, &restore_payload(&state)).await;
         }
     }
+}
+
+/// Нарисовать шкалу цели на ленте: заполненные светодиоды — цветом цели,
+/// остальные погашены. Шлётся кадром DDP в реальном времени.
+async fn draw_goal(base: &str, device: &mut DeviceState) -> Result<(), String> {
+    let Some((ratio, color, brightness)) = device.goal else {
+        let _ = post_state(base, &json!({ "live": false })).await;
+        return post_state(base, &json!({ "on": false })).await;
+    };
+    let Some(leds) = device.leds.filter(|leds| *leds > 0) else {
+        return Ok(());
+    };
+    let host = ddp_host(base).ok_or_else(|| "no host".to_string())?;
+    let pixels = render_goal_bar(leds, ratio, color, brightness);
+    let packet = ddp_packet(leds, 1, &pixels);
+    let socket = tokio::net::UdpSocket::bind("0.0.0.0:0")
+        .await
+        .map_err(|error| error.to_string())?;
+    let _ = post_state(base, &json!({ "on": true })).await;
+    socket
+        .send_to(&packet, (host.as_str(), DDP_PORT))
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 /// Вернуть устройство в покой: экран счётчика, исходный вид или погасить.
@@ -1700,6 +1814,39 @@ mod tests {
 
         let roundtrip = WledConfig::from_json(&custom.to_json());
         assert_eq!(roundtrip, custom);
+    }
+
+    #[test]
+    fn goal_strip_settings_and_bar_are_valid() {
+        let defaults = WledConfig::from_json(&json!({}));
+        assert_eq!(defaults.goal_host, "");
+        assert_eq!(defaults.goal_color, DEFAULT_GOAL_COLOR);
+
+        let config = WledConfig::from_json(&json!({
+            "goalHost": " 192.168.1.52 ",
+            "goalColor": "#00FF88",
+        }));
+        assert_eq!(config.goal_host, "192.168.1.52");
+        assert_eq!(config.goal_color, "#00ff88");
+
+        let bar = render_goal_bar(10, 0.5, [255, 0, 0], 100);
+        assert_eq!(bar.len(), 30);
+        assert_eq!(&bar[..3], &[255, 0, 0]);
+        assert_eq!(&bar[12..15], &[255, 0, 0]);
+        assert_eq!(&bar[15..18], &[0, 0, 0]);
+
+        let empty = render_goal_bar(4, 0.0, [255, 255, 255], 100);
+        assert!(empty.iter().all(|value| *value == 0));
+        let full = render_goal_bar(4, 1.5, [255, 0, 0], 50);
+        assert_eq!(&full[..3], &[128, 0, 0]);
+        assert!(full.chunks(3).all(|pixel| pixel[0] == 128));
+
+        let info = json!({ "leds": { "count": 60 } });
+        assert_eq!(led_count_from_info(&info), Some(60));
+        assert_eq!(
+            led_count_from_info(&json!({ "leds": { "count": 0 } })),
+            None
+        );
     }
 
     #[test]

@@ -564,6 +564,8 @@ pub fn set_wled_config(config: &mut ConfigFile, patch: &Value) -> Value {
             "matrixIdleColor",
             "matrixSerpentine",
             "matrixEventText",
+            "goalHost",
+            "goalColor",
             "speed",
             "intensity",
             "durationMs",
@@ -2058,6 +2060,8 @@ mod tests {
                 "matrixIdleColor": "#9146ff",
                 "matrixSerpentine": true,
                 "matrixEventText": true,
+                "goalHost": "",
+                "goalColor": "#ffc107",
                 "effects": [],
                 "commands": [],
             }))

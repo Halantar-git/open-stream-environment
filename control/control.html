@@ -1138,6 +1138,19 @@
             </div>
           </div>
           <div class="settings__subhead">
+            <h3 data-i18n="settings.wledGoal">Лента цели доната</h3>
+          </div>
+          <div class="md-field">
+            <label data-i18n="settings.wledGoalHost">Адрес ленты цели</label>
+            <input type="text" id="wledGoalHost" placeholder="192.168.1.52" spellcheck="false" autocomplete="off" />
+            <span class="md-field__hint" data-i18n="settings.wledGoalHostHint">Отдельная лента WLED показывает шкалу сбора цели доната: заполнение пропорционально сумме.</span>
+          </div>
+          <div class="md-field">
+            <label data-i18n="settings.wledGoalColor">Цвет шкалы</label>
+            <input type="color" id="wledGoalColor" value="#ffc107" />
+          </div>
+          <p class="settings__desc" id="wledGoalDeviceInfo"></p>
+          <div class="settings__subhead">
             <h3 data-i18n="settings.wledEffects">Свои эффекты</h3>
           </div>
           <p class="settings__desc" data-i18n="settings.wledEffectsHint">Цвет, яркость, эффект прошивки и длительность для каждой кнопки-сцены. Кнопка ▶ проверяет вспышку, не дожидаясь награды.</p>

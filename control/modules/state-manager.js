@@ -98,7 +98,11 @@ export function createStateManager() {
       },
     },
     connectionStatus: {},
-    wledDevices: { strip: { leds: null, matrix: null }, matrix: { leds: null, matrix: null } },
+    wledDevices: {
+      strip: { leds: null, matrix: null },
+      matrix: { leds: null, matrix: null },
+      goal: { leds: null, matrix: null },
+    },
     sessionDonations: null, // счёт донатов текущего стрима (для превью «Счётчика»)
 
     wheelConfig: { musicVolume: 50, effectsVolume: 90, x: 960, y: 540 },
